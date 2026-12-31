@@ -1,0 +1,2118 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="요가온" />
+  <meta name="theme-color" content="#111214" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <title>요가온 회원 관리·예약</title>
+  <style>
+    :root {
+      --ground: #F6F7F9;
+      --card: #FFFFFF;
+      --fill: #F1F3F5;
+      --fill-strong: #E7EAEE;
+      --text: #111214;
+      --quiet: #666B73;
+      --faint: #989EA7;
+      --key: #111214;
+      --on-key: #FFFFFF;
+      --green: #14804A;
+      --green-bg: rgb(20 128 74 / .11);
+      --amber: #B45309;
+      --amber-bg: rgb(180 83 9 / .12);
+      --red: #C62828;
+      --red-bg: rgb(198 40 40 / .11);
+      --blue: #1D4ED8;
+      --blue-bg: rgb(29 78 216 / .11);
+      --radius-card: 20px;
+      --radius-ctl: 12px;
+      --nav-h: 64px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ground: #101114;
+        --card: #1B1D22;
+        --fill: rgb(255 255 255 / .07);
+        --fill-strong: rgb(255 255 255 / .12);
+        --text: #F4F5F7;
+        --quiet: #B0B5C0;
+        --faint: #787F8C;
+        --key: #F4F5F7;
+        --on-key: #111214;
+        --green: #4ADE80;
+        --green-bg: rgb(74 222 128 / .15);
+        --amber: #FBBF24;
+        --amber-bg: rgb(251 191 36 / .15);
+        --red: #F87171;
+        --red-bg: rgb(248 113 113 / .15);
+        --blue: #60A5FA;
+        --blue-bg: rgb(96 165 250 / .15);
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--ground);
+      color: var(--text);
+      font-family: Pretendard, system-ui, -apple-system, sans-serif;
+      font-variant-numeric: tabular-nums;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+      -webkit-tap-highlight-color: transparent;
+      min-height: 100%;
+    }
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+      appearance: none;
+      -webkit-appearance: none;
+      border: 0;
+      outline: 0;
+      background: transparent;
+    }
+    button {
+      cursor: pointer;
+      transition: transform 120ms ease-out, opacity 120ms ease-out;
+    }
+    button:active { transform: scale(.97); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button:disabled:active { transform: none; }
+
+    .glyph { width: 20px; height: 20px; flex: 0 0 auto; display: block; }
+    .glyph-sm { width: 16px; height: 16px; }
+
+    .shell { min-height: 100dvh; display: flex; flex-direction: column; }
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      background: var(--ground);
+      padding: max(12px, env(safe-area-inset-top)) 16px 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand img.brand-logo {
+      height: 32px; width: auto; max-width: 44px; object-fit: contain; flex: 0 0 auto; display: block;
+    }
+    @media (prefers-color-scheme: dark) {
+      .brand img.brand-logo { filter: invert(1) brightness(1.05); }
+    }
+    .brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+    .brand-title {
+      font-size: 16px; font-weight: 700; letter-spacing: -0.02em;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .brand-sub {
+      font-size: 11px; font-weight: 500; color: var(--quiet);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .splash {
+      position: fixed; inset: 0; z-index: 90;
+      background: var(--card);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      opacity: 1; transition: opacity 280ms ease-out;
+    }
+    .splash.hide { opacity: 0; pointer-events: none; }
+    .splash img { width: 176px; height: auto; object-fit: contain; display: block; }
+    @media (prefers-color-scheme: dark) {
+      .splash img { filter: invert(1) brightness(1.05); }
+    }
+    .splash-sub { font-size: 13px; color: var(--quiet); font-weight: 500; letter-spacing: 0.04em; }
+    .role-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      min-height: 44px; padding: 0 14px; border-radius: 999px;
+      background: var(--card); font-size: 13px; font-weight: 600; flex: 0 0 auto;
+    }
+    .role-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+    .role-dot.member { background: var(--blue); }
+
+    .main {
+      width: 100%; max-width: 960px; margin: 0 auto;
+      padding: 4px 16px calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));
+      display: flex; flex-direction: column; gap: 14px; flex: 1; min-width: 0;
+    }
+
+    .nav {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+      background: var(--card);
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+    }
+    .nav-btn {
+      min-height: 52px; border-radius: 12px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      color: var(--quiet); font-size: 11px; font-weight: 600;
+    }
+    .nav-btn.active { color: var(--text); background: var(--fill); }
+
+    @media (min-width: 780px) {
+      .topbar { max-width: 960px; width: 100%; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+      .main { padding: 8px 24px 48px; }
+      .nav {
+        position: static; max-width: 960px; width: calc(100% - 48px);
+        margin: 0 auto 8px; border-radius: 16px; padding: 6px;
+      }
+      .nav-btn { flex-direction: row; min-height: 44px; font-size: 14px; gap: 8px; }
+      .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    }
+
+    .card {
+      background: var(--card); border-radius: var(--radius-card);
+      padding: 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0;
+    }
+    .hero {
+      background: #132522 url(_platform/backdrops/c2.jpg) center / cover;
+      color: #FFFFFF; border-radius: var(--radius-card); padding: 20px;
+      overflow: hidden; display: flex; flex-direction: column; gap: 14px;
+    }
+    .hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .hero-date { font-size: 13px; color: rgb(255 255 255 / .76); font-weight: 500; }
+    .hero-num { font-size: 36px; font-weight: 700; line-height: 1.08; letter-spacing: -0.02em; margin-top: 4px; }
+    .hero-unit { font-size: 18px; font-weight: 500; color: rgb(255 255 255 / .78); margin-left: 4px; }
+    .hero-btn {
+      background: #FFFFFF; color: #111214; min-height: 44px; padding: 0 16px;
+      border-radius: 999px; font-size: 14px; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
+    }
+    .hero-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .hero-stat { background: rgb(255 255 255 / .12); border-radius: 12px; padding: 10px 12px; }
+    .hero-stat-label { font-size: 12px; color: rgb(255 255 255 / .74); }
+    .hero-stat-val { font-size: 18px; font-weight: 700; margin-top: 2px; }
+
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .card-title { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+    .card-sub { font-size: 13px; color: var(--quiet); }
+
+    .btn {
+      min-height: 44px; padding: 0 16px; border-radius: var(--radius-ctl);
+      background: var(--fill); color: var(--text); font-size: 14px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      text-decoration: none;
+    }
+    .btn-primary { background: var(--key); color: var(--on-key); }
+    .btn-danger { background: var(--red-bg); color: var(--red); }
+    .btn-amber { background: var(--amber-bg); color: var(--amber); }
+    .btn-green { background: var(--green-bg); color: var(--green); }
+    .btn-sm { min-height: 36px; padding: 0 12px; font-size: 13px; border-radius: 10px; }
+    .btn-block { width: 100%; }
+
+    .field-label { display: block; font-size: 12px; font-weight: 600; color: var(--quiet); margin-bottom: 6px; }
+    .input, .select, .textarea {
+      width: 100%; min-height: 46px; padding: 10px 14px;
+      border-radius: var(--radius-ctl); background: var(--fill); color: var(--text); font-size: 15px;
+    }
+    .input::placeholder, .textarea::placeholder { color: var(--faint); }
+    .input:focus, .select:focus, .textarea:focus { box-shadow: 0 0 0 2px var(--key); }
+    .textarea { min-height: 76px; resize: vertical; line-height: 1.45; }
+    .select-wrap { position: relative; }
+    .select-wrap::after {
+      content: ""; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px;
+      border-right: 1.8px solid var(--quiet); border-bottom: 1.8px solid var(--quiet);
+      transform: translateY(-65%) rotate(45deg); pointer-events: none;
+    }
+    .select { padding-right: 36px; }
+
+    .search-box { position: relative; display: flex; align-items: center; }
+    .search-box .glyph { position: absolute; left: 14px; color: var(--quiet); pointer-events: none; }
+    .search-box .input { padding-left: 42px; }
+
+    .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; min-width: 0; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      min-height: 36px; padding: 0 14px; border-radius: 999px;
+      background: var(--card); color: var(--quiet); font-size: 13px; font-weight: 600;
+      white-space: nowrap; flex: 0 0 auto;
+    }
+    .card .chip { background: var(--fill); }
+    .chip.active { background: var(--key); color: var(--on-key); }
+
+    /* Day strip */
+    .day-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+    .day-btn {
+      min-height: 48px; border-radius: 12px; background: var(--fill); color: var(--quiet);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      font-size: 13px; font-weight: 600;
+    }
+    .day-btn.active { background: var(--key); color: var(--on-key); }
+    .day-btn small { font-size: 10px; font-weight: 500; opacity: .78; }
+
+    .list { display: flex; flex-direction: column; gap: 6px; }
+    .row {
+      min-height: 58px; padding: 10px 10px; margin: 0 -10px; border-radius: 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      text-align: left; width: calc(100% + 20px);
+    }
+    .row-static {
+      min-height: 54px; padding: 10px 0;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .row:active { background: var(--fill); }
+    .row-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+    .row-title-line { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+    .row-name { font-size: 15px; font-weight: 600; }
+    .row-meta { font-size: 13px; color: var(--quiet); line-height: 1.35; }
+    .row-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; background: var(--faint); }
+    .dot.active { background: var(--green); }
+    .dot.holding, .dot.soon { background: var(--amber); }
+    .dot.expired { background: var(--red); }
+
+    .badge {
+      display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 8px;
+      font-size: 12px; font-weight: 600; white-space: nowrap;
+      background: var(--fill); color: var(--quiet);
+    }
+    .badge.green { background: var(--green-bg); color: var(--green); }
+    .badge.amber { background: var(--amber-bg); color: var(--amber); }
+    .badge.red { background: var(--red-bg); color: var(--red); }
+    .badge.blue { background: var(--blue-bg); color: var(--blue); }
+
+    .class-item {
+      background: var(--fill); border-radius: 14px; padding: 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .class-time {
+      font-size: 15px; font-weight: 700; min-width: 56px; flex: 0 0 auto;
+    }
+    .class-time small { display: block; font-size: 11px; font-weight: 500; color: var(--quiet); margin-top: 2px; }
+
+    .switch {
+      width: 48px; height: 28px; border-radius: 999px; background: var(--fill-strong);
+      padding: 3px; display: flex; align-items: center; transition: background 150ms ease-out; flex: 0 0 auto;
+    }
+    .switch::after {
+      content: ""; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF;
+      transform: translateX(0); transition: transform 150ms ease-out;
+    }
+    .switch.on { background: var(--key); }
+    .switch.on::after { transform: translateX(20px); background: var(--on-key); }
+
+    .backdrop {
+      position: fixed; inset: 0; z-index: 60; background: rgb(0 0 0 / .45);
+      display: flex; align-items: flex-end; justify-content: center;
+      opacity: 0; pointer-events: none; transition: opacity 160ms ease-out;
+    }
+    .backdrop.open { opacity: 1; pointer-events: auto; }
+    .sheet {
+      width: 100%; max-width: 560px; max-height: 90dvh; overflow-y: auto;
+      background: var(--card); border-radius: 24px 24px 0 0;
+      padding: 18px 18px calc(22px + env(safe-area-inset-bottom));
+      box-shadow: 0 8px 28px rgb(0 0 0 / .14);
+      display: flex; flex-direction: column; gap: 14px;
+      transform: translateY(20px); transition: transform 180ms ease-out;
+    }
+    .backdrop.open .sheet { transform: translateY(0); }
+    @media (min-width: 780px) {
+      .backdrop { align-items: center; padding: 20px; }
+      .sheet { border-radius: 24px; padding-bottom: 22px; }
+    }
+    .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .sheet-title { font-size: 18px; font-weight: 700; margin: 0; }
+    .icon-btn {
+      width: 44px; height: 44px; border-radius: 12px; background: var(--fill);
+      display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+    }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .form-full { grid-column: 1 / -1; }
+    .btn-row { display: flex; gap: 8px; }
+    .btn-row > .btn { flex: 1; }
+
+    .toast {
+      position: fixed; left: 50%;
+      bottom: calc(var(--nav-h) + 18px + env(safe-area-inset-bottom));
+      transform: translate(-50%, 14px);
+      background: var(--key); color: var(--on-key);
+      padding: 12px 18px; border-radius: 999px; font-size: 14px; font-weight: 600;
+      box-shadow: 0 8px 28px rgb(0 0 0 / .14);
+      opacity: 0; pointer-events: none; z-index: 80;
+      transition: opacity 160ms ease-out, transform 160ms ease-out;
+      white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    @media (min-width: 780px) { .toast { bottom: 28px; } }
+
+    .progress { height: 8px; border-radius: 999px; background: var(--fill); overflow: hidden; }
+    .progress > span { display: block; height: 100%; border-radius: 999px; background: var(--key); }
+    .progress.green > span { background: var(--green); }
+    .progress.amber > span { background: var(--amber); }
+
+    .empty { padding: 24px 12px; text-align: center; color: var(--quiet); font-size: 14px; }
+    .hidden { display: none !important; }
+    .note-box {
+      background: var(--fill); border-radius: 12px; padding: 12px 14px;
+      font-size: 13px; color: var(--quiet); line-height: 1.5;
+    }
+    .price-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .price-table th {
+      text-align: left; font-size: 12px; font-weight: 600; color: var(--quiet);
+      padding: 6px 4px; border-bottom: 1px solid var(--fill-strong);
+    }
+    .price-table td {
+      padding: 8px 4px; border-bottom: 1px solid var(--fill);
+      color: var(--text); vertical-align: middle;
+    }
+    .price-table tr:last-child td { border-bottom: 0; }
+    .price-table .num { text-align: right; font-weight: 600; white-space: nowrap; }
+    .price-table .sub { font-size: 12px; color: var(--quiet); font-weight: 500; }
+    .price-table .orig { font-size: 11px; color: var(--faint); text-decoration: line-through; margin-right: 4px; font-weight: 400; }
+    .price-group-title {
+      font-size: 13px; font-weight: 700; color: var(--text);
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;
+    }
+    .hero-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex: 0 0 auto; }
+    .hero-btn-ghost {
+      background: rgb(255 255 255 / .18); color: #FFFFFF; min-height: 44px; padding: 0 14px;
+      border-radius: 999px; font-size: 13px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="splash" id="splashScreen" aria-hidden="true">
+    <img src="yoga-on-logo.png" alt="YOGA ON" />
+    <div class="splash-sub">회원 관리 · 예약</div>
+  </div>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="yoga-on-logo.png" alt="YOGA ON" class="brand-logo" />
+        <div class="brand-text">
+          <div class="brand-title" id="studioTitle">요가온</div>
+          <div class="brand-sub">회원 관리 · 예약</div>
+        </div>
+      </div>
+      <button class="role-pill" id="roleToggleBtn" type="button">
+        <span class="role-dot" id="roleDot"></span>
+        <span id="roleLabel">샤나 · 원장</span>
+      </button>
+    </header>
+
+    <nav class="nav" aria-label="메인 메뉴">
+      <button class="nav-btn active" data-tab="reserve" type="button">
+        <svg class="glyph" aria-hidden="true"><use href="#glyph-calendar"></use></svg>
+        <span>시간표·예약</span>
+      </button>
+      <button class="nav-btn" data-tab="checkin" type="button">
+        <svg class="glyph" aria-hidden="true"><use href="#glyph-check-circle"></use></svg>
+        <span>출석</span>
+      </button>
+      <button class="nav-btn" data-tab="members" type="button">
+        <svg class="glyph" aria-hidden="true"><use href="#glyph-user"></use></svg>
+        <span>회원</span>
+      </button>
+      <button class="nav-btn" data-tab="settings" type="button">
+        <svg class="glyph" aria-hidden="true"><use href="#glyph-settings"></use></svg>
+        <span>권한·설정</span>
+      </button>
+    </nav>
+
+    <main class="main" id="mainView"></main>
+  </div>
+
+  <div class="backdrop" id="modalBackdrop" role="dialog" aria-modal="true">
+    <div class="sheet" id="modalSheet"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (() => {
+      const TODAY = (() => {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      })();
+      const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
+      const DAY_KEYS = [
+        { key: 'MON', label: '월', dow: 1 },
+        { key: 'TUE', label: '화', dow: 2 },
+        { key: 'WED', label: '수', dow: 3 },
+        { key: 'THU', label: '목', dow: 4 },
+        { key: 'FRI', label: '금', dow: 5 },
+        { key: 'SAT', label: '토', dow: 6 },
+      ];
+
+      function fmtDateKorean(iso) {
+        if (!iso) return '-';
+        const d = new Date(iso + 'T00:00:00');
+        if (isNaN(d)) return iso;
+        return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} (${DAY_NAMES[d.getDay()]})`;
+      }
+      function fmtShortDate(iso) {
+        if (!iso) return '-';
+        const p = iso.split('-');
+        return p.length === 3 ? `${p[1]}.${p[2]}` : iso;
+      }
+      function addDays(iso, days) {
+        const d = new Date(iso + 'T00:00:00');
+        d.setDate(d.getDate() + Number(days || 0));
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      function diffDays(fromIso, toIso) {
+        const a = new Date(fromIso + 'T00:00:00');
+        const b = new Date(toIso + 'T00:00:00');
+        return Math.round((b - a) / 86400000);
+      }
+      function nextDateForDow(targetDow) {
+        const d = new Date(TODAY + 'T00:00:00');
+        const diff = (targetDow - d.getDay() + 7) % 7;
+        d.setDate(d.getDate() + diff);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      function todayDayKey() {
+        const dow = new Date(TODAY + 'T00:00:00').getDay();
+        const found = DAY_KEYS.find(x => x.dow === dow);
+        return found ? found.key : 'MON';
+      }
+      function uid(prefix) {
+        return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      }
+      function esc(str) {
+        return String(str ?? '').replace(/[&<>"']/g, c => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
+      }
+      function icon(name, cls = 'glyph') {
+        return `<svg class="${cls}" aria-hidden="true"><use href="#glyph-${name}"></use></svg>`;
+      }
+
+      // ---- 27.01 YOGA ON Real Schedule (Mon–Sat) ----
+      const DEFAULT_CLASSES = [
+        // MON
+        { id: 'mon_1140', day: 'MON', time: '11:40', dur: '50분', name: '힐링 빈야사', level: '초급', teacher: '연경T', cap: 18 },
+        { id: 'mon_1840', day: 'MON', time: '18:40', dur: '60분', name: '하타', level: '중급', teacher: '샤나 원장', cap: 18 },
+        { id: 'mon_1950', day: 'MON', time: '19:50', dur: '60분', name: '힐링', level: '초급', teacher: '상은T', cap: 18 },
+        // TUE
+        { id: 'tue_1020', day: 'TUE', time: '10:20', dur: '60분', name: '하타 베이직', level: '초급', teacher: '샤나 원장', cap: 18 },
+        { id: 'tue_1140', day: 'TUE', time: '11:40', dur: '50분', name: '볼 테라피', level: '중급', teacher: '샤나 원장', cap: 18 },
+        { id: 'tue_1840', day: 'TUE', time: '18:40', dur: '60분', name: '인양 요가', level: '초급', teacher: '샤나 원장', cap: 18 },
+        { id: 'tue_1950', day: 'TUE', time: '19:50', dur: '60분', name: '하타', level: '중급', teacher: '샤나 원장', cap: 18 },
+        // WED
+        { id: 'wed_0630', day: 'WED', time: '06:30', dur: '60분', name: '힐링', level: '초급', teacher: '샤나 원장', cap: 18 },
+        { id: 'wed_1140', day: 'WED', time: '11:40', dur: '50분', name: '인양 요가', level: '초급', teacher: '연경T', cap: 18 },
+        { id: 'wed_1840', day: 'WED', time: '18:40', dur: '60분', name: '플로우', level: '중급', teacher: '상은T', cap: 18 },
+        { id: 'wed_1950', day: 'WED', time: '19:50', dur: '60분', name: '힐링', level: '초급', teacher: '상은T', cap: 18 },
+        // THU
+        { id: 'thu_1020', day: 'THU', time: '10:20', dur: '60분', name: '인양 요가', level: '초급', teacher: '샤나 원장', cap: 18 },
+        { id: 'thu_1140', day: 'THU', time: '11:40', dur: '50분', name: '힐링', level: '초급', teacher: '샤나 원장', cap: 18 },
+        { id: 'thu_1840', day: 'THU', time: '18:40', dur: '60분', name: '교정 요가', level: '초급', teacher: '미정T', cap: 18 },
+        { id: 'thu_1950', day: 'THU', time: '19:50', dur: '60분', name: '역자세', level: '중급', teacher: '미정T', cap: 18 },
+        // FRI
+        { id: 'fri_0630', day: 'FRI', time: '06:30', dur: '60분', name: '하타', level: '중급', teacher: '샤나 원장', cap: 18 },
+        { id: 'fri_1140', day: 'FRI', time: '11:40', dur: '50분', name: '기초 요가', level: '중급', teacher: '연경T', cap: 18 },
+        { id: 'fri_1840', day: 'FRI', time: '18:40', dur: '60분', name: '인요가', level: '초급', teacher: '샤나 원장', cap: 18 },
+        { id: 'fri_1950', day: 'FRI', time: '19:50', dur: '90분 수련', name: '하타 집중 (숙련자)', level: '숙련자', teacher: '샤나 원장', cap: 18, note: '하타 수련 3개월 이상 참여 가능' },
+        // SAT
+        { id: 'sat_0900', day: 'SAT', time: '09:00', dur: '09:00~10:00', name: '하타', level: '전체', teacher: '샤나 원장', cap: 18 },
+      ];
+
+      // ---- YOGA ON Official Price Catalog ----
+      const PRICE_CATALOG = [
+        // 기간제 수강권 (1일 이용 횟수 제한 없음)
+        { id: 'p_w2_1m', group: 'period', subGroup: '주 2일', name: '주 2일 · 1개월', type: 'period', total: 0, days: 30, price: 215000, label: '1개월' },
+        { id: 'p_w2_3m', group: 'period', subGroup: '주 2일', name: '주 2일 · 3개월', type: 'period', total: 0, days: 90, price: 450000, label: '3개월' },
+        { id: 'p_w2_6m', group: 'period', subGroup: '주 2일', name: '주 2일 · 6개월', type: 'period', total: 0, days: 180, price: 785000, label: '6개월' },
+        { id: 'p_w3_1m', group: 'period', subGroup: '주 3일', name: '주 3일 · 1개월', type: 'period', total: 0, days: 30, price: 265000, label: '1개월' },
+        { id: 'p_w3_3m', group: 'period', subGroup: '주 3일', name: '주 3일 · 3개월', type: 'period', total: 0, days: 90, price: 550000, label: '3개월' },
+        { id: 'p_w3_6m', group: 'period', subGroup: '주 3일', name: '주 3일 · 6개월', type: 'period', total: 0, days: 180, price: 950000, label: '6개월' },
+        { id: 'p_un_1m', group: 'period', subGroup: '무제한', name: '무제한 · 1개월', type: 'period', total: 0, days: 30, price: 315000, label: '1개월' },
+        { id: 'p_un_3m', group: 'period', subGroup: '무제한', name: '무제한 · 3개월', type: 'period', total: 0, days: 90, price: 660000, label: '3개월' },
+        { id: 'p_un_6m', group: 'period', subGroup: '무제한', name: '무제한 · 6개월', type: 'period', total: 0, days: 180, price: 1130000, label: '6개월' },
+        // Pass (횟수 차감)
+        { id: 'pass_1', group: 'pass', name: '1Pass', type: 'pass', total: 1, days: 1, price: 35000, note: '당일 사용' },
+        { id: 'pass_5', group: 'pass', name: '5Pass', type: 'pass', total: 5, days: 30, price: 155000, note: '30일' },
+        { id: 'pass_10', group: 'pass', name: '10Pass', type: 'pass', total: 10, days: 60, price: 275000, note: '60일' },
+        { id: 'pass_15', group: 'pass', name: '15Pass', type: 'pass', total: 15, days: 90, price: 390000, note: '90일' },
+        // 새벽+Lunch yoga
+        { id: 'lunch_1m', group: 'lunch', name: '새벽+Lunch yoga · 1개월', type: 'period', total: 0, days: 30, price: 230000, note: '1개월' },
+        // 개인 레슨
+        { id: 'pt_1', group: 'pt', name: '개인 레슨 · 1회', type: 'pass', total: 1, days: 30, price: 100000, note: '1회' },
+        { id: 'pt_10', group: 'pt', name: '개인 레슨 · 10회', type: 'pass', total: 10, days: 90, price: 1000000, note: '10회' },
+        { id: 'pt_20', group: 'pt', name: '개인 레슨 · 20회', type: 'pass', total: 20, days: 180, price: 1800000, note: '20회' },
+        // 지도자 교육
+        { id: 'ttc_6m', group: 'ttc', name: '지도자 교육 (6개월 무제한 포함)', type: 'period', total: 0, days: 180, price: 3500000, note: '6개월 무제한 수강권 포함' },
+      ];
+      const fmtWon = n => `${Number(n || 0).toLocaleString('ko-KR')}원`;
+      const applyEarlyDiscount = (price, on) => on ? Math.round(Number(price || 0) * 0.95) : Number(price || 0);
+
+      const DEFAULT_STUDIO = {
+        name: '요가온 (YOGA ON)',
+        pin: '0000',
+        pinEnabled: true,
+        smsDaysBefore: 7,
+        smsMinSessions: 2,
+        smsTemplate: '[{스튜디오}] {이름}님 안녕하세요! 이용 중인 {수강권}이 곧 만료 예정이에요. ({잔여}, ~{만료일}) 재등록 또는 홀딩 문의는 편하게 연락 주세요. 오늘도 평온한 하루 보내세요 :)',
+      };
+
+      const SEED_INSTRUCTORS = [
+        { id: 'ins_shana', name: '샤나', role: '원장', phone: '', perms: { checkin: true, memberEdit: true, ticketManage: true, memberDelete: true } },
+        { id: 'ins_yk', name: '연경T', role: '전임강사', phone: '', perms: { checkin: true, memberEdit: true, ticketManage: false, memberDelete: false } },
+        { id: 'ins_se', name: '상은T', role: '전임강사', phone: '', perms: { checkin: true, memberEdit: true, ticketManage: false, memberDelete: false } },
+        { id: 'ins_mj', name: '미정T', role: '전임강사', phone: '', perms: { checkin: true, memberEdit: true, ticketManage: false, memberDelete: false } },
+      ];
+
+      const SEED_MEMBERS = [
+        {
+          id: 'm_1', name: '김서연', phone: '010-2314-5678', memo: '오른쪽 손목 무리 주의',
+          ticket: { type: 'pass', name: '10Pass', total: 10, remaining: 7, price: 275000, startDate: addDays(TODAY, -21), endDate: addDays(TODAY, 39) },
+          holding: { active: false, start: '', end: '', usedDays: 0, reason: '' }
+        },
+        {
+          id: 'm_2', name: '이지훈', phone: '010-5541-9012', memo: '새벽/오전 수업 선호',
+          ticket: { type: 'period', name: '무제한 · 3개월', total: 0, remaining: 0, price: 660000, startDate: addDays(TODAY, -40), endDate: addDays(TODAY, 50) },
+          holding: { active: false, start: '', end: '', usedDays: 5, reason: '' }
+        },
+        {
+          id: 'm_3', name: '박하은', phone: '010-7789-3410', memo: '해외 출장으로 홀딩 중',
+          ticket: { type: 'period', name: '주 3일 · 6개월', total: 0, remaining: 0, price: 950000, startDate: addDays(TODAY, -60), endDate: addDays(TODAY, 120) },
+          holding: { active: true, start: addDays(TODAY, -3), end: addDays(TODAY, 11), usedDays: 3, reason: '해외 출장' }
+        },
+        {
+          id: 'm_4', name: '최도윤', phone: '010-3190-8821', memo: '허리 디스크 병력 있어 후굴 약하게',
+          ticket: { type: 'pass', name: '15Pass', total: 15, remaining: 2, price: 390000, startDate: addDays(TODAY, -75), endDate: addDays(TODAY, 4) },
+          holding: { active: false, start: '', end: '', usedDays: 0, reason: '' }
+        },
+        {
+          id: 'm_5', name: '정유진', phone: '010-6421-1109', memo: '',
+          ticket: { type: 'period', name: '주 2일 · 1개월', total: 0, remaining: 0, price: 215000, startDate: addDays(TODAY, -35), endDate: addDays(TODAY, -5) },
+          holding: { active: false, start: '', end: '', usedDays: 0, reason: '' }
+        },
+      ];
+
+      const SEED_NOTICES = [
+        {
+          id: 'n_1', tag: '전체 공지', pinned: true, date: TODAY, author: '샤나 원장',
+          title: '27.01 요가온 시간표 & 예약 안내',
+          body: '레벨(초급·중급·숙련자)은 참고용이며 모든 수업은 레벨 상관 없이 참여 가능합니다.\n*금요일 19:50 하타 집중(90분)만 하타 수련 3개월 이상 참여 가능해요.\n*수요일 14:00~15:30 하타 인텐시브는 별도 등록 앱에서 신청해 주세요.'
+        }
+      ];
+
+      const SEED_RESERVATIONS = [
+        { id: `res_${nextDateForDow(4)}_thu_1840_m_1`, date: nextDateForDow(4), classId: 'thu_1840', memberId: 'm_1', memberName: '김서연', time: '10:02' },
+        { id: `res_${nextDateForDow(4)}_thu_1840_m_2`, date: nextDateForDow(4), classId: 'thu_1840', memberId: 'm_2', memberName: '이지훈', time: '10:15' },
+      ];
+
+      // ---- Storage Layer ----
+      const TOMBSTONE = '__deleted__';
+      function lsGetJson(key) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) return null;
+          if (raw === TOMBSTONE) return TOMBSTONE;
+          return JSON.parse(raw);
+        } catch { return null; }
+      }
+      function lsSetJson(key, val) {
+        try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+      }
+      function isSeedHidden() { return localStorage.getItem('yogaon_seed_cleared') === 'true'; }
+      function loadStudio() {
+        const saved = lsGetJson('yo_meta_studio');
+        return saved && saved !== TOMBSTONE ? { ...DEFAULT_STUDIO, ...saved } : { ...DEFAULT_STUDIO };
+      }
+      function loadCollection(prefix, seedList) {
+        const map = new Map();
+        if (!isSeedHidden()) {
+          for (const item of seedList) map.set(item.id, JSON.parse(JSON.stringify(item)));
+        }
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (!k || !k.startsWith(prefix)) continue;
+            const id = k.slice(prefix.length);
+            const val = lsGetJson(k);
+            if (val === TOMBSTONE) map.delete(id);
+            else if (val && typeof val === 'object') map.set(id, val);
+          }
+        } catch {}
+        return Array.from(map.values());
+      }
+
+      let state = {
+        tab: sessionStorage.getItem('yo_tab') || 'reserve',
+        role: sessionStorage.getItem('yo_role') || 'instructor', // 'instructor' | 'member'
+        activeInstructorId: sessionStorage.getItem('yo_ins') || 'ins_shana',
+        selectedDay: sessionStorage.getItem('yo_day') || todayDayKey(),
+        memberFilter: 'all',
+        memberQuery: '',
+        memberLookupQuery: '',
+        currentMemberId: sessionStorage.getItem('yo_member_id') || '',
+      };
+
+      const getStudio = () => loadStudio();
+      const getMembers = () => loadCollection('yo_member_', SEED_MEMBERS).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+      const getInstructors = () => loadCollection('yo_ins_', SEED_INSTRUCTORS).sort((a, b) => (a.role === '원장' ? -1 : b.role === '원장' ? 1 : a.name.localeCompare(b.name, 'ko')));
+      const getAttendance = () => loadCollection('yo_att_', []).sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+      const getReservations = () => loadCollection('yo_res_', SEED_RESERVATIONS);
+      const getNotices = () => loadCollection('yo_notice_', SEED_NOTICES).sort((a, b) => (Boolean(b.pinned) - Boolean(a.pinned)) || String(b.date).localeCompare(String(a.date)));
+      const getSmsLogs = () => loadCollection('yo_smslog_', []);
+      const getCurrentInstructor = () => {
+        const list = getInstructors();
+        return list.find(i => i.id === state.activeInstructorId) || list[0];
+      };
+      const can = perm => state.role === 'instructor' && Boolean(getCurrentInstructor()?.perms?.[perm]);
+
+      function getMemberStatus(m) {
+        if (m.holding && m.holding.active) return { key: 'holding', label: '홀딩중', badge: 'amber', detail: `~${fmtShortDate(m.holding.end)}` };
+        const t = m.ticket || {};
+        const dLeft = t.endDate ? diffDays(TODAY, t.endDate) : 999;
+        if (t.type === 'pass' && (t.remaining <= 0 || dLeft < 0)) return { key: 'expired', label: '만료', badge: 'red', detail: t.remaining <= 0 ? '횟수 소진' : '기간 만료' };
+        if (t.type === 'period' && dLeft < 0) return { key: 'expired', label: '만료', badge: 'red', detail: `${Math.abs(dLeft)}일 지남` };
+        if ((t.type === 'pass' && t.remaining <= 2) || dLeft <= 7) return { key: 'soon', label: '만료임박', badge: 'amber', detail: t.type === 'pass' ? `${t.remaining}회 남음` : `D-${dLeft}` };
+        return { key: 'active', label: '이용중', badge: 'green', detail: t.type === 'pass' ? `${t.remaining}/${t.total}회` : `D-${dLeft}` };
+      }
+
+      function levelBadge(level) {
+        if (level === '숙련자') return 'red';
+        if (level === '중급') return 'amber';
+        if (level === '초급') return 'green';
+        return '';
+      }
+
+      function getExpiringTargets() {
+        const studio = getStudio();
+        const leadDays = Math.max(1, Number(studio.smsDaysBefore ?? 7));
+        const minSessions = Math.max(0, Number(studio.smsMinSessions ?? 2));
+        const logs = getSmsLogs();
+        const out = [];
+        for (const m of getMembers()) {
+          if (m.holding?.active) continue;
+          const t = m.ticket || {};
+          const dLeft = t.endDate ? diffDays(TODAY, t.endDate) : 999;
+          const isPass = t.type === 'pass';
+          if ((isPass && t.remaining <= 0) || dLeft < 0) continue;
+          if (dLeft <= leadDays || (isPass && t.remaining <= minSessions)) {
+            const sentLog = logs.find(l => l.targetId === m.id);
+            out.push({
+              targetId: m.id, name: m.name, phone: m.phone || '',
+              ticketName: t.name || '수강권',
+              remainingText: isPass ? `잔여 ${t.remaining}회` : `기간제 D-${dLeft}`,
+              endDate: t.endDate || '-', dLeft, sent: Boolean(sentLog)
+            });
+          }
+        }
+        return out.sort((a, b) => Number(a.sent) - Number(b.sent) || a.dLeft - b.dLeft);
+      }
+
+      function formatSmsMessage(t) {
+        const st = getStudio();
+        return (st.smsTemplate || DEFAULT_STUDIO.smsTemplate)
+          .replace(/\{스튜디오\}/g, st.name || '요가온')
+          .replace(/\{이름\}/g, t.name)
+          .replace(/\{수강권\}/g, t.ticketName)
+          .replace(/\{잔여\}/g, t.remainingText)
+          .replace(/\{만료일\}/g, t.endDate);
+      }
+
+      function toast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => el.classList.remove('show'), 2200);
+      }
+      function openModal(html, onBind) {
+        const sheet = document.getElementById('modalSheet');
+        sheet.innerHTML = html;
+        document.getElementById('modalBackdrop').classList.add('open');
+        if (onBind) onBind(sheet);
+      }
+      function closeModal() { document.getElementById('modalBackdrop').classList.remove('open'); }
+      document.getElementById('modalBackdrop').addEventListener('click', e => { if (e.target.id === 'modalBackdrop') closeModal(); });
+
+      // ---- Reservation & Attendance ----
+      function reserveClass(cls, dateIso, memberId) {
+        const m = getMembers().find(x => x.id === memberId);
+        if (!m) { toast('회원을 먼저 선택해 주세요.'); return; }
+        const st = getMemberStatus(m);
+        if (st.key === 'holding') { toast('홀딩중인 회원은 예약할 수 없어요.'); return; }
+        if (st.key === 'expired') { toast('만료된 수강권입니다. 연장 후 예약해 주세요.'); return; }
+        const resId = `yo_res_${dateIso}_${cls.id}_${m.id}`;
+        const existing = getReservations().find(r => r.id === resId);
+        if (existing) { toast('이미 예약된 수업이에요.'); return; }
+        const curCount = getReservations().filter(r => r.date === dateIso && r.classId === cls.id).length;
+        if (curCount >= cls.cap) { toast('정원이 마감되었어요.'); return; }
+        const now = new Date();
+        const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        lsSetJson(resId, { id: resId, date: dateIso, classId: cls.id, memberId: m.id, memberName: m.name, time });
+        toast(`${m.name}님 ${cls.name} 예약 완료!`);
+        render();
+      }
+      function cancelReservation(resId) {
+        lsSetJson(resId, TOMBSTONE);
+        toast('예약을 취소했어요.');
+        render();
+      }
+      function checkInMember(memberId, className, dateIso = TODAY) {
+        const m = getMembers().find(x => x.id === memberId);
+        if (!m) return;
+        const st = getMemberStatus(m);
+        if (st.key === 'holding') { toast('홀딩중인 회원입니다.'); return; }
+        if (st.key === 'expired') { toast('만료된 수강권입니다.'); return; }
+        const attId = `yo_att_${dateIso}_${m.id}`;
+        if (getAttendance().some(a => a.id === attId)) { toast(`${m.name}님은 이미 출석 처리됐어요.`); return; }
+        const now = new Date();
+        const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        lsSetJson(attId, { id: attId, date: dateIso, memberId: m.id, memberName: m.name, className, time });
+        if (m.ticket.type === 'pass') {
+          m.ticket.remaining = Math.max(0, Number(m.ticket.remaining) - 1);
+          lsSetJson(`yo_member_${m.id}`, m);
+          toast(`${m.name}님 출석 완료! (잔여 ${m.ticket.remaining}회)`);
+        } else {
+          toast(`${m.name}님 출석 완료!`);
+        }
+        render();
+      }
+      function undoAttendance(attId) {
+        const att = getAttendance().find(a => a.id === attId);
+        if (!att) return;
+        const m = getMembers().find(x => x.id === att.memberId);
+        if (m && m.ticket.type === 'pass') {
+          m.ticket.remaining = Math.min(Number(m.ticket.total || 999), Number(m.ticket.remaining) + 1);
+          lsSetJson(`yo_member_${m.id}`, m);
+        }
+        lsSetJson(attId, TOMBSTONE);
+        toast(`${att.memberName}님 출석을 취소했어요.`);
+        render();
+      }
+
+      // ---- Role Switch / PIN ----
+      function switchRolePrompt() {
+        const studio = getStudio();
+        if (state.role === 'instructor') {
+          state.role = 'member';
+          sessionStorage.setItem('yo_role', 'member');
+          toast('회원 모드로 전환했어요.');
+          render();
+          return;
+        }
+        if (!studio.pinEnabled) {
+          state.role = 'instructor';
+          sessionStorage.setItem('yo_role', 'instructor');
+          render();
+          return;
+        }
+        openModal(`
+          <div class="sheet-head">
+            <h2 class="sheet-title">강사 모드 전환</h2>
+            <button class="icon-btn" type="button" data-close>${icon('x')}</button>
+          </div>
+          <div class="card-sub">회원·수강권 관리를 위해 강사 PIN을 입력해 주세요. (기본: 0000)</div>
+          <div>
+            <label class="field-label" for="pinInput">4자리 PIN</label>
+            <input id="pinInput" class="input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" />
+          </div>
+          <button class="btn btn-primary btn-block" id="pinSubmit" type="button">확인</button>
+        `, sheet => {
+          sheet.querySelector('[data-close]').onclick = closeModal;
+          const inp = sheet.querySelector('#pinInput');
+          setTimeout(() => inp.focus(), 100);
+          const go = () => {
+            if (inp.value === String(studio.pin || '0000')) {
+              state.role = 'instructor';
+              sessionStorage.setItem('yo_role', 'instructor');
+              closeModal();
+              toast('강사 모드로 전환했어요.');
+              render();
+            } else toast('PIN이 맞지 않아요.');
+          };
+          sheet.querySelector('#pinSubmit').onclick = go;
+          inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+        });
+      }
+
+      // ---- Class Detail / Booking Modal ----
+      const MIN_OPEN_COUNT = 2; // 1명 이하 폐강 기준
+      const KR_HOLIDAYS = {
+        '2026-12-25': '성탄절',
+        '2027-01-01': '신정',
+        '2027-02-06': '설날 연휴',
+        '2027-02-07': '설날',
+        '2027-02-08': '설날 연휴',
+        '2027-02-09': '대체공휴일(설날)',
+        '2027-03-01': '삼일절',
+        '2027-05-05': '어린이날',
+        '2027-05-13': '부처님오신날',
+        '2027-06-06': '현충일',
+        '2027-08-15': '광복절',
+        '2027-08-16': '대체공휴일(광복절)',
+        '2027-09-14': '추석 연휴',
+        '2027-09-15': '추석',
+        '2027-09-16': '추석 연휴',
+        '2027-10-03': '개천절',
+        '2027-10-04': '대체공휴일(개천절)',
+        '2027-10-09': '한글날',
+        '2027-10-11': '대체공휴일(한글날)',
+        '2027-12-25': '성탄절',
+      };
+      const getHolidayName = dateIso => KR_HOLIDAYS[dateIso] || '';
+
+      function cancelKey(dateIso, classId) {
+        return `yo_cancel_${dateIso}_${classId}`;
+      }
+      function getCanceledRecord(dateIso, classId) {
+        const v = lsGetJson(cancelKey(dateIso, classId), null);
+        return v && !v.deleted ? v : null;
+      }
+      function getAllCanceledRecords() {
+        const list = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || !k.startsWith('yo_cancel_')) continue;
+          const v = lsGetJson(k, null);
+          if (v && !v.deleted) list.push(v);
+        }
+        return list;
+      }
+      function buildCancelNoticeText(cls, dateIso, memberName = '') {
+        const prefix = memberName ? `${memberName}님 안녕하세요! ` : '회원님 안녕하세요! ';
+        return `[요가온] ${prefix}${fmtDateKorean(dateIso)} ${cls.time} ${cls.name} 수업이 예약 인원 1명 이하로 폐강되었습니다. 양해 부탁드리며, 회원 수강권은 1일 자동 연장됩니다.`;
+      }
+      function cancelClassAndExtend(cls, dateIso) {
+        const existing = getCanceledRecord(dateIso, cls.id);
+        if (existing) return existing;
+        const resList = getReservations().filter(r => r.date === dateIso && r.classId === cls.id);
+        const members = getMembers();
+        const extendedIds = [];
+        const extendedNames = [];
+        resList.forEach(r => {
+          const m = members.find(x => x.id === r.memberId);
+          if (!m || extendedIds.includes(m.id)) return;
+          if (m.ticket && m.ticket.endDate) {
+            m.ticket.endDate = addDays(m.ticket.endDate, 1);
+            lsSetJson(`yo_member_${m.id}`, m);
+          }
+          extendedIds.push(m.id);
+          extendedNames.push(m.name);
+        });
+        const rec = {
+          date: dateIso,
+          classId: cls.id,
+          className: cls.name,
+          time: cls.time,
+          teacher: cls.teacher,
+          canceledAt: TODAY,
+          extendedMemberIds: extendedIds,
+          extendedNames,
+          reason: '예약 인원 1명 이하 폐강',
+          noticeText: buildCancelNoticeText(cls, dateIso),
+        };
+        lsSetJson(cancelKey(dateIso, cls.id), rec);
+        return rec;
+      }
+      function restoreCanceledClass(cls, dateIso) {
+        const rec = getCanceledRecord(dateIso, cls.id);
+        if (!rec) return;
+        const members = getMembers();
+        (rec.extendedMemberIds || []).forEach(id => {
+          const m = members.find(x => x.id === id);
+          if (m && m.ticket && m.ticket.endDate) {
+            m.ticket.endDate = addDays(m.ticket.endDate, -1);
+            lsSetJson(`yo_member_${m.id}`, m);
+          }
+        });
+        lsSetJson(cancelKey(dateIso, cls.id), TOMBSTONE);
+      }
+
+      function openClassModal(cls) {
+        const dayObj = DAY_KEYS.find(d => d.key === cls.day);
+        const dateIso = nextDateForDow(dayObj ? dayObj.dow : 1);
+        const resList = getReservations().filter(r => r.date === dateIso && r.classId === cls.id);
+        const members = getMembers();
+        const activeMem = members.find(m => m.id === state.currentMemberId);
+        const alreadyMe = activeMem && resList.some(r => r.memberId === activeMem.id);
+        const attList = getAttendance();
+        const canceled = getCanceledRecord(dateIso, cls.id);
+        const underMin = !canceled && resList.length < MIN_OPEN_COUNT;
+
+        openModal(`
+          <div class="sheet-head">
+            <div>
+              <h2 class="sheet-title">${esc(cls.name)} ${canceled ? '<span class="badge red">폐강</span>' : ''}</h2>
+              <div class="card-sub">${fmtDateKorean(dateIso)} · ${esc(cls.time)} (${esc(cls.dur)}) · ${esc(cls.teacher)}</div>
+            </div>
+            <button class="icon-btn" type="button" data-close>${icon('x')}</button>
+          </div>
+
+          <div class="note-box" style="display:flex;justify-content:space-between;align-items:center;">
+            <span>예약 인원 (1명 이하 폐강)</span>
+            <strong style="color:${canceled ? 'var(--red)' : (underMin ? 'var(--amber)' : 'var(--text)')};font-size:15px;">${resList.length} / ${cls.cap}명</strong>
+          </div>
+          ${cls.note ? `<div class="note-box" style="color:var(--amber);font-weight:600;">*${esc(cls.note)}</div>` : ''}
+
+          ${canceled ? `
+            <div class="note-box" style="border:1px solid var(--red);background:var(--red-soft);">
+              <strong style="color:var(--red);">이 수업은 폐강되었습니다</strong><br/>
+              <div style="margin-top:4px;font-size:13px;color:var(--text);">
+                ${canceled.extendedMemberIds?.length
+                  ? `예약 회원 ${canceled.extendedMemberIds.length}명(${esc((canceled.extendedNames || []).join(', '))}) 수강권이 1일 자동 연장되었습니다.`
+                  : '예약된 회원이 없어 연장 대상은 없습니다.'}
+              </div>
+              <div style="margin-top:8px;font-size:12px;color:var(--sub);">회원 안내 문구 (길게 눌러 복사)</div>
+              <textarea class="textarea" readonly style="margin-top:4px;min-height:74px;font-size:13px;">${esc(canceled.noticeText || buildCancelNoticeText(cls, dateIso))}</textarea>
+            </div>
+          ` : ''}
+
+          ${underMin && state.role === 'instructor' ? `
+            <div class="note-box" style="color:var(--amber);font-weight:600;">
+              현재 예약 인원이 ${resList.length}명(1명 이하)이라 폐강 기준에 해당해요.
+            </div>
+          ` : ''}
+
+          ${canceled ? (
+            state.role === 'instructor' ? `<button class="btn btn-block" id="btnRestoreCls" type="button">폐강 취소 (1일 연장 원복)</button>` : ''
+          ) : (
+            state.role === 'member' ? (
+              activeMem ? `
+                <div class="note-box">현재 선택된 회원: <strong style="color:var(--text);">${esc(activeMem.name)}</strong> (${esc(activeMem.ticket.name)})</div>
+                ${alreadyMe
+                  ? `<button class="btn btn-danger btn-block" id="btnCancelMyRes" type="button">예약 취소하기</button>`
+                  : `<button class="btn btn-primary btn-block" id="btnBookMyRes" type="button" ${resList.length >= cls.cap ? 'disabled' : ''}>${resList.length >= cls.cap ? '정원 마감' : '이 수업 예약하기'}</button>`}
+              ` : `
+                <div class="card-sub">예약할 회원을 먼저 검색해 선택해 주세요.</div>
+                <div class="select-wrap">
+                  <select id="pickMemRes" class="select">
+                    <option value="">회원 선택</option>
+                    ${members.map(m => `<option value="${esc(m.id)}">${esc(m.name)} (${esc((m.phone || '').slice(-4) || '번호없음')})</option>`).join('')}
+                  </select>
+                </div>
+                <button class="btn btn-primary btn-block" id="btnPickAndBook" type="button">선택 후 예약하기</button>
+              `
+            ) : `
+              <div>
+                <label class="field-label" for="insAddRes">강사 대리 예약 추가</label>
+                <div style="display:flex;gap:8px;">
+                  <div class="select-wrap" style="flex:1;">
+                    <select id="insAddRes" class="select">
+                      ${members.map(m => `<option value="${esc(m.id)}">${esc(m.name)} (${getMemberStatus(m).detail})</option>`).join('')}
+                    </select>
+                  </div>
+                  <button class="btn btn-primary" id="btnInsAddRes" type="button">예약</button>
+                </div>
+              </div>
+              <button class="btn ${underMin ? 'btn-danger' : 'btn-amber'} btn-block" id="btnCancelCls" type="button">
+                폐강 처리 (${resList.length ? `예약 ${resList.length}명 수강권 1일 자동 연장` : '수업 폐강 표시'})
+              </button>
+            `
+          )}
+
+          <div>
+            <div class="field-label">예약 명단 (${resList.length}명)</div>
+            ${resList.length ? resList.map(r => {
+              const checkedIn = attList.some(a => a.date === dateIso && a.memberId === r.memberId);
+              return `
+                <div class="row-static" style="min-height:48px;">
+                  <div class="row-main">
+                    <div class="row-name" style="font-size:14px;">${esc(r.memberName)}</div>
+                    <div class="row-meta">${esc(r.time)} 예약</div>
+                  </div>
+                  <div class="row-right">
+                    ${state.role === 'instructor' && can('checkin') ? `
+                      <button class="btn btn-sm ${checkedIn ? 'btn-green' : 'btn-primary'}" data-ci-res="${esc(r.memberId)}" type="button">${checkedIn ? '출석됨' : '출석'}</button>
+                      <button class="btn btn-sm btn-danger" data-del-res="${esc(r.id)}" type="button">취소</button>
+                    ` : `<span class="badge green">예약됨</span>`}
+                  </div>
+                </div>
+              `;
+            }).join('') : `<div class="card-sub">아직 예약한 회원이 없어요.</div>`}
+          </div>
+        `, sheet => {
+          sheet.querySelector('[data-close]').onclick = closeModal;
+          const bBook = sheet.querySelector('#btnBookMyRes');
+          if (bBook) bBook.onclick = () => { reserveClass(cls, dateIso, activeMem.id); openClassModal(cls); };
+          const bCancel = sheet.querySelector('#btnCancelMyRes');
+          if (bCancel) bCancel.onclick = () => {
+            const mine = resList.find(r => r.memberId === activeMem.id);
+            if (mine) cancelReservation(mine.id);
+            openClassModal(cls);
+          };
+          const bPickBook = sheet.querySelector('#btnPickAndBook');
+          if (bPickBook) bPickBook.onclick = () => {
+            const id = sheet.querySelector('#pickMemRes').value;
+            if (!id) { toast('회원을 선택해 주세요.'); return; }
+            state.currentMemberId = id;
+            sessionStorage.setItem('yo_member_id', id);
+            reserveClass(cls, dateIso, id);
+            openClassModal(cls);
+          };
+          const bIns = sheet.querySelector('#btnInsAddRes');
+          if (bIns) bIns.onclick = () => {
+            const id = sheet.querySelector('#insAddRes').value;
+            reserveClass(cls, dateIso, id);
+            openClassModal(cls);
+          };
+          const bCancelCls = sheet.querySelector('#btnCancelCls');
+          if (bCancelCls) bCancelCls.onclick = () => {
+            const names = resList.map(r => r.memberName).join(', ');
+            const desc = resList.length
+              ? `예약한 ${resList.length}명(${names})의 수강권이 1일 자동 연장되고 폐강 안내 문구가 생성됩니다.`
+              : '예약된 회원이 없어 수업만 폐강 표시됩니다.';
+            openConfirmModal(`${cls.name} 수업을 폐강할까요?`, desc, () => {
+              cancelClassAndExtend(cls, dateIso);
+              toast(resList.length ? `폐강 처리 및 ${resList.length}명 1일 연장 완료!` : '폐강 처리했어요.');
+              render();
+              openClassModal(cls);
+            });
+          };
+          const bRestoreCls = sheet.querySelector('#btnRestoreCls');
+          if (bRestoreCls) bRestoreCls.onclick = () => {
+            openConfirmModal('폐강을 취소할까요?', '자동 연장했던 수강권 1일도 함께 원복됩니다.', () => {
+              restoreCanceledClass(cls, dateIso);
+              toast('폐강 취소 및 연장 원복 완료.');
+              render();
+              openClassModal(cls);
+            });
+          };
+          sheet.querySelectorAll('[data-ci-res]').forEach(b => {
+            b.onclick = () => { checkInMember(b.dataset.ciRes, cls.name, dateIso); openClassModal(cls); };
+          });
+          sheet.querySelectorAll('[data-del-res]').forEach(b => {
+            b.onclick = () => { cancelReservation(b.dataset.delRes); openClassModal(cls); };
+          });
+        });
+      }
+
+      // ---- Price Catalog Modal ----
+      function openPriceModal(showDiscount = false) {
+        const priceCell = orig => {
+          const val = applyEarlyDiscount(orig, showDiscount);
+          return showDiscount
+            ? `<span class="orig">${Number(orig).toLocaleString('ko-KR')}</span>${fmtWon(val)}`
+            : fmtWon(orig);
+        };
+        const periodRows = ['주 2일', '주 3일', '무제한'].map(sub => {
+          const items = PRICE_CATALOG.filter(x => x.group === 'period' && x.subGroup === sub);
+          return `
+            <div class="note-box" style="display:flex;flex-direction:column;gap:4px;">
+              <div class="price-group-title"><span>${esc(sub)}</span><span class="sub">1일 이용 횟수 제한 없음</span></div>
+              <table class="price-table">
+                <tbody>
+                  ${items.map(it => `<tr><td>${esc(it.label)}</td><td class="num">${priceCell(it.price)}</td></tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          `;
+        }).join('');
+        const passItems = PRICE_CATALOG.filter(x => x.group === 'pass');
+        const lunchItems = PRICE_CATALOG.filter(x => x.group === 'lunch');
+        const ptItems = PRICE_CATALOG.filter(x => x.group === 'pt');
+        const ttcItems = PRICE_CATALOG.filter(x => x.group === 'ttc');
+
+        openModal(`
+          <div class="sheet-head">
+            <div>
+              <h2 class="sheet-title">요가온 수강권 안내</h2>
+              <div class="card-sub">기존 회원은 선 등록시 5% 할인</div>
+            </div>
+            <button class="icon-btn" type="button" data-close>${icon('x')}</button>
+          </div>
+
+          <div class="row-static" style="min-height:44px;padding:6px 12px;background:var(--fill);border-radius:12px;">
+            <div>
+              <div style="font-size:14px;font-weight:600;">기존 회원 선 등록 5% 할인 보기</div>
+              <div class="card-sub">${showDiscount ? '5% 할인가 표시 중' : '정가 표시 중'}</div>
+            </div>
+            <button class="switch ${showDiscount ? 'on' : ''}" id="toggleDiscountView" type="button" aria-label="5% 할인 적용 보기"></button>
+          </div>
+
+          <div class="list" style="gap:10px;">
+            <div class="note-box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <div style="font-size:13px;font-weight:700;color:var(--text);">환불 규정 안내</div>
+                <div class="card-sub">위약금 10% 제외 후 잔여 횟수·기간 비례 환불</div>
+              </div>
+              <button class="btn btn-sm btn-primary" id="openRefundFromPrice" type="button">환불 계산기</button>
+            </div>
+            <div class="price-group-title" style="padding:0 2px;"><span>기간제 수강권</span><span class="sub">1일 이용 횟수 제한 없음</span></div>
+            ${periodRows}
+
+            <div class="note-box" style="display:flex;flex-direction:column;gap:4px;">
+              <div class="price-group-title"><span>Pass (횟수 차감)</span><span class="sub">유효기간 내 사용</span></div>
+              <table class="price-table">
+                <tbody>
+                  ${passItems.map(it => `<tr><td>${esc(it.name)} <span class="sub">· ${esc(it.note)}</span></td><td class="num">${priceCell(it.price)}</td></tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+
+            <div class="note-box" style="display:flex;flex-direction:column;gap:4px;">
+              <div class="price-group-title"><span>새벽 + Lunch yoga</span></div>
+              <table class="price-table">
+                <tbody>
+                  ${lunchItems.map(it => `<tr><td>${esc(it.note)}</td><td class="num">${priceCell(it.price)}</td></tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+
+            <div class="note-box" style="display:flex;flex-direction:column;gap:4px;">
+              <div class="price-group-title"><span>개인 레슨</span></div>
+              <table class="price-table">
+                <tbody>
+                  ${ptItems.map(it => `<tr><td>${esc(it.note)}</td><td class="num">${priceCell(it.price)}</td></tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+
+            <div class="note-box" style="display:flex;flex-direction:column;gap:4px;">
+              <div class="price-group-title"><span>지도자 교육</span></div>
+              <table class="price-table">
+                <tbody>
+                  ${ttcItems.map(it => `<tr><td>6개월 무제한 수강권 포함</td><td class="num">${priceCell(it.price)}</td></tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+
+            <div class="card-sub" style="padding:2px 4px;">* 수요일 14:00~15:30 하타 인텐시브(1회 45,000원 / 4회 150,000원)는 별도 앱에서 신청합니다.</div>
+          </div>
+        `, sheet => {
+          sheet.querySelector('[data-close]').onclick = closeModal;
+          sheet.querySelector('#toggleDiscountView').onclick = () => openPriceModal(!showDiscount);
+          sheet.querySelector('#openRefundFromPrice')?.addEventListener('click', () => openRefundModal(null));
+        });
+      }
+
+      // ---- Refund Calculator (Yoga On Policy: 10% penalty excluded, prorated by remaining sessions or days) ----
+      function calcEndDate(startIso, days) {
+        const d = Math.max(1, Number(days || 1));
+        return d <= 1 ? startIso : addDays(startIso, d);
+      }
+
+      function computeRefund({ type, price, total, remaining, totalDays, remainDays, penaltyBasis }) {
+        const paid = Math.max(0, Number(price || 0));
+        let remainRatio = 0;
+        let usedDesc = '';
+        if (type === 'pass') {
+          const tot = Math.max(1, Number(total || 1));
+          const rem = Math.max(0, Math.min(tot, Number(remaining || 0)));
+          remainRatio = rem / tot;
+          usedDesc = `남은 ${rem} / ${tot}회 (${Math.round(remainRatio * 100)}%)`;
+        } else {
+          const tot = Math.max(1, Number(totalDays || 1));
+          const rem = Math.max(0, Math.min(tot, Number(remainDays || 0)));
+          remainRatio = rem / tot;
+          usedDesc = `남은 ${rem} / ${tot}일 (${Math.round(remainRatio * 100)}%)`;
+        }
+        const remainValue = Math.round(paid * remainRatio);
+        const penalty = Math.round((penaltyBasis === 'remaining' ? remainValue : paid) * 0.10);
+        const refundAmount = Math.max(0, remainValue - penalty);
+        return { paid, remainRatio, remainValue, penalty, refundAmount, usedDesc };
+      }
+
+      function openRefundModal(member = null) {
+        const t = member?.ticket || null;
+        const initType = t ? (t.type === 'pass' ? 'pass' : 'period') : 'pass';
+        const initPrice = t?.price ? Number(t.price) : (initType === 'pass' ? 275000 : 450000);
+        const initTotal = t?.type === 'pass' ? Math.max(1, Number(t.total || 10)) : 10;
+        const initRem = t?.type === 'pass' ? Math.max(0, Number(t.remaining ?? 0)) : 7;
+        const initTotalDays = t?.startDate && t?.endDate ? Math.max(1, diffDays(t.startDate, t.endDate)) : 90;
+        const initRemDays = t?.endDate ? Math.max(0, diffDays(TODAY, t.endDate)) : 60;
+
+        const makeOpts = grp => PRICE_CATALOG.filter(x => x.group === grp)
+          .map(x => `<option value="${esc(x.id)}">${esc(x.name)} · ${fmtWon(x.price)}</option>`).join('');
+
+        openModal(`
+          <div class="sheet-head">
+            <div>
+              <h2 class="sheet-title">${member ? `${esc(member.name)} · 환불금 계산` : '요가온 환불금 계산기'}</h2>
+              <div class="card-sub">위약금 10% 제외 · 잔여 횟수/기간 비례 환불</div>
+            </div>
+            <button class="icon-btn" type="button" data-close>${icon('x')}</button>
+          </div>
+
+          <div class="form-grid">
+            ${!member ? `
+              <div class="form-full">
+                <label class="field-label" for="rfPreset">수강권 불러오기</label>
+                <div class="select-wrap">
+                  <select id="rfPreset" class="select">
+                    <option value="">직접 입력</option>
+                    <optgroup label="기간제 수강권">${makeOpts('period')}</optgroup>
+                    <optgroup label="Pass (횟수 차감)">${makeOpts('pass')}</optgroup>
+                    <optgroup label="새벽+Lunch yoga">${makeOpts('lunch')}</optgroup>
+                    <optgroup label="개인 레슨">${makeOpts('pt')}</optgroup>
+                    <optgroup label="지도자 교육">${makeOpts('ttc')}</optgroup>
+                  </select>
+                </div>
+              </div>
+            ` : ''}
+
+            <div>
+              <label class="field-label" for="rfType">수강권 유형</label>
+              <div class="select-wrap">
+                <select id="rfType" class="select">
+                  <option value="pass" ${initType === 'pass' ? 'selected' : ''}>패스권 (남은 횟수)</option>
+                  <option value="period" ${initType === 'period' ? 'selected' : ''}>기간제 (남은 기간)</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="field-label" for="rfPrice">결제 금액 (원)</label>
+              <input id="rfPrice" class="input" type="number" min="0" step="100" value="${initPrice}" />
+            </div>
+
+            <div id="rfPassWrap" class="form-grid form-full" style="${initType === 'pass' ? '' : 'display:none;'}">
+              <div><label class="field-label" for="rfTotal">총 횟수</label><input id="rfTotal" class="input" type="number" min="1" value="${initTotal}" /></div>
+              <div><label class="field-label" for="rfRem">남은 횟수</label><input id="rfRem" class="input" type="number" min="0" value="${initRem}" /></div>
+            </div>
+
+            <div id="rfPeriodWrap" class="form-grid form-full" style="${initType === 'period' ? '' : 'display:none;'}">
+              <div><label class="field-label" for="rfTotalDays">총 이용일수 (일)</label><input id="rfTotalDays" class="input" type="number" min="1" value="${initTotalDays}" /></div>
+              <div><label class="field-label" for="rfRemDays">남은 일수 (일)</label><input id="rfRemDays" class="input" type="number" min="0" value="${initRemDays}" /></div>
+            </div>
+
+            <div class="form-full">
+              <label class="field-label" for="rfPenaltyBasis">위약금 10% 기준</label>
+              <div class="select-wrap">
+                <select id="rfPenaltyBasis" class="select">
+                  <option value="total" selected>총 결제 금액의 10% (기본)</option>
+                  <option value="remaining">잔여 금액의 10%</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="note-box" id="rfResult" style="display:flex;flex-direction:column;gap:8px;padding:16px;"></div>
+          ${member ? `<button class="btn btn-block" id="rfBackDetail" type="button">회원 정보로 돌아가기</button>` : ''}
+        `, sheet => {
+          sheet.querySelector('[data-close]').onclick = () => member ? openMemberDetail(member.id) : closeModal();
+          sheet.querySelector('#rfBackDetail')?.addEventListener('click', () => openMemberDetail(member.id));
+
+          const rfPreset = sheet.querySelector('#rfPreset');
+          const rfType = sheet.querySelector('#rfType');
+          const rfPrice = sheet.querySelector('#rfPrice');
+          const rfTotal = sheet.querySelector('#rfTotal');
+          const rfRem = sheet.querySelector('#rfRem');
+          const rfTotalDays = sheet.querySelector('#rfTotalDays');
+          const rfRemDays = sheet.querySelector('#rfRemDays');
+          const rfPenaltyBasis = sheet.querySelector('#rfPenaltyBasis');
+          const rfPassWrap = sheet.querySelector('#rfPassWrap');
+          const rfPeriodWrap = sheet.querySelector('#rfPeriodWrap');
+          const rfResult = sheet.querySelector('#rfResult');
+
+          const syncView = () => {
+            const isPass = rfType.value === 'pass';
+            rfPassWrap.style.display = isPass ? '' : 'none';
+            rfPeriodWrap.style.display = isPass ? 'none' : '';
+            const r = computeRefund({
+              type: rfType.value,
+              price: rfPrice.value,
+              total: rfTotal.value,
+              remaining: rfRem.value,
+              totalDays: rfTotalDays.value,
+              remainDays: rfRemDays.value,
+              penaltyBasis: rfPenaltyBasis.value,
+            });
+            rfResult.innerHTML = `
+              <div style="display:flex;justify-content:space-between;"><span>결제 금액</span><strong style="color:var(--text);">${fmtWon(r.paid)}</strong></div>
+              <div style="display:flex;justify-content:space-between;"><span>잔여 기준</span><span>${esc(r.usedDesc)}</span></div>
+              <div style="display:flex;justify-content:space-between;"><span>잔여 금액</span><strong style="color:var(--text);">${fmtWon(r.remainValue)}</strong></div>
+              <div style="display:flex;justify-content:space-between;color:var(--red);"><span>위약금 10% (${rfPenaltyBasis.value === 'remaining' ? '잔여금액' : '총 결제금액'})</span><strong>-${fmtWon(r.penalty)}</strong></div>
+              <div style="border-top:1px solid var(--fill-strong);padding-top:10px;display:flex;justify-content:space-between;align-items:center;">
+                <strong style="color:var(--text);font-size:15px;">예상 환불 금액</strong>
+                <strong style="color:var(--green);font-size:20px;">${fmtWon(r.refundAmount)}</strong>
+              </div>
+              <div class="card-sub">※ 참고용 자동 계산 금액이며, 실제 환불 시 출석·홀딩 이력과 할인 적용 여부를 한 번 더 확인해 주세요.</div>
+            `;
+          };
+
+          if (rfPreset) {
+            rfPreset.onchange = () => {
+              const p = PRICE_CATALOG.find(x => x.id === rfPreset.value);
+              if (!p) return;
+              rfType.value = p.type;
+              rfPrice.value = String(p.price);
+              if (p.type === 'pass') {
+                rfTotal.value = String(p.total);
+                rfRem.value = String(p.total);
+              } else {
+                rfTotalDays.value = String(p.days);
+                rfRemDays.value = String(p.days);
+              }
+              syncView();
+            };
+          }
+          [rfType, rfPrice, rfTotal, rfRem, rfTotalDays, rfRemDays, rfPenaltyBasis].forEach(el => {
+            el.addEventListener('input', syncView);
+            el.addEventListener('change', syncView);
+          });
+          syncView();
+        });
+      }
+
+      // ---- Member / Ticket / Hold / Notice / SMS Modals ----
+      function openAddMemberModal() {
+        if (!can('memberEdit')) { toast('회원 등록 권한이 없어요.'); return; }
+        const makeOpts = grp => PRICE_CATALOG.filter(x => x.group === grp)
+          .map(x => `<option value="${esc(x.id)}">${esc(x.name)} · ${fmtWon(x.price)}</option>`).join('');
+        openModal(`
+          <div class="sheet-head">
+            <h2 class="sheet-title">신규 회원 등록</h2>
+            <button class="icon-btn" type="button" data-close>${icon('x')}</button>
+          </div>
+          <div class="form-grid">
+            <div><label class="field-label" for="mName">이름</label><input id="mName" class="input" placeholder="이름" /></div>
+            <div><label class="field-label" for="mPhone">연락처</label><input id="mPhone" class="input" placeholder="010-0000-0000" inputmode="tel" /></div>
+            <div class="form-full">
+              <label class="field-label" for="tPreset">요가온 수강권 선택</label>
+              <div class="select-wrap">
+                <select id="tPreset" class="select">
+                  <optgroup label="기간제 수강권 (1일 횟수 제한 없음)">${makeOpts('period')}</optgroup>
+                  <optgroup label="Pass (횟수 차감)">${makeOpts('pass')}</optgroup>
+                  <optgroup label="새벽+Lunch yoga">${makeOpts('lunch')}</optgroup>
+                  <optgroup label="개인 레슨">${makeOpts('pt')}</optgroup>
+                  <optgroup label="지도자 교육">${makeOpts('ttc')}</optgroup>
+                  <option value="custom">직접 입력</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-full" style="display:flex;align-items:center;justify-content:space-between;background:var(--fill);border-radius:12px;padding:10px 14px;">
+              <div>
+                <div style="font-size:14px;font-weight:600;">기존 회원 선 등록 5% 할인</div>
+                <div class="card-sub" id="discountHint">적용 시 5% 할인된 금액으로 저장</div>
+              </div>
+              <button class="switch" id="earlyDiscountSw" type="button" aria-label="기존 회원 선 등록 5% 할인"></button>
+            </div>
+            <div class="form-full">
+              <label class="field-label" for="tType">수강권 종류</label>
+              <div class="select-wrap"><select id="tType" class="select"><option value="period">기간제 (무제한)</option><option value="pass">패스권 (횟수제)</option></select></div>
+            </div>
+            <div class="form-full"><label class="field-label" for="tName">수강권 이름</label><input id="tName" class="input" value="주 2일 · 1개월" /></div>
+            <div id="tCountWrap" class="hidden"><label class="field-label" for="tTotal">총 횟수</label><input id="tTotal" class="input" type="number" min="1" value="10" /></div>
+            <div><label class="field-label" for="tStartDate">시작일</label><input id="tStartDate" class="input" type="date" value="${TODAY}" /></div>
+            <div><label class="field-label" for="tDays">유효기간 (일)</label><input id="tDays" class="input" type="number" min="1" value="30" /></div>
+            <div class="form-full">
+              <div class="note-box" style="display:flex;justify-content:space-between;align-items:center;">
+                <span>자동 계산 만료일</span>
+                <strong id="tEndPreview" style="color:var(--text);">${addDays(TODAY, 30)}</strong>
+              </div>
+            </div>
+            <div class="form-full"><label class="field-label" for="tPrice">결제 금액 (원)</label><input id="tPrice" class="input" type="number" min="0" step="100" value="215000" /></div>
+            <div class="form-full"><label class="field-label" for="mMemo">수련 메모</label><textarea id="mMemo" class="textarea" placeholder="부상 주의사항, 선호 시간대 등"></textarea></div>
+          </div>
+          <button class="btn btn-primary btn-block" id="saveMemberBtn" type="button">등록하기</button>
+        `, sheet => {
+          sheet.querySelector('[data-close]').onclick = closeModal;
+          const tPreset = sheet.querySelector('#tPreset');
+          const tType = sheet.querySelector('#tType');
+          const tName = sheet.querySelector('#tName');
+          const tTotal = sheet.querySelector('#tTotal');
+          const tStartDate = sheet.querySelector('#tStartDate');
+          const tDays = sheet.querySelector('#tDays');
+          const tEndPreview = sheet.querySelector('#tEndPreview');
+          const tPrice = sheet.querySelector('#tPrice');
+          const tCountWrap = sheet.querySelector('#tCountWrap');
+          const sw = sheet.querySelector('#earlyDiscountSw');
+          const dHint = sheet.querySelector('#discountHint');
+          let basePrice = 215000;
+          let earlyOn = false;
+
+          const syncDates = () => {
+            const s = tStartDate.value || TODAY;
+            const d = Math.max(1, Number(tDays.value || 30));
+            const end = calcEndDate(s, d);
+            tEndPreview.textContent = d <= 1 ? `${end} (당일)` : `${s} ~ ${end}`;
+          };
+
+          const syncPrice = () => {
+            const finalVal = applyEarlyDiscount(basePrice, earlyOn);
+            tPrice.value = String(finalVal);
+            dHint.textContent = earlyOn
+              ? `${fmtWon(basePrice)} → ${fmtWon(finalVal)} (5% 할인)`
+              : '적용 시 5% 할인된 금액으로 저장';
+          };
+
+          const applyPreset = () => {
+            const p = PRICE_CATALOG.find(x => x.id === tPreset.value);
+            if (!p) return;
+            tType.value = p.type;
+            tName.value = p.name;
+            tDays.value = String(p.days);
+            tCountWrap.classList.toggle('hidden', p.type === 'period');
+            if (p.type === 'pass') tTotal.value = String(p.total);
+            basePrice = p.price;
+            syncPrice();
+            syncDates();
+          };
+
+          tPreset.onchange = applyPreset;
+          tStartDate.onchange = syncDates;
+          tDays.oninput = syncDates;
+          tType.onchange = () => {
+            tCountWrap.classList.toggle('hidden', tType.value === 'period');
+          };
+          sw.onclick = () => {
+            earlyOn = !earlyOn;
+            sw.classList.toggle('on', earlyOn);
+            syncPrice();
+          };
+          tPrice.oninput = () => {
+            const v = Math.max(0, Number(tPrice.value || 0));
+            basePrice = earlyOn ? Math.round(v / 0.95) : v;
+          };
+          applyPreset();
+
+          sheet.querySelector('#saveMemberBtn').onclick = () => {
+            const name = sheet.querySelector('#mName').value.trim();
+            if (!name) { toast('이름을 입력해 주세요.'); return; }
+            const type = tType.value;
+            const total = type === 'pass' ? Math.max(1, Number(tTotal.value || 10)) : 0;
+            const startDate = tStartDate.value || TODAY;
+            const days = Math.max(1, Number(tDays.value || 30));
+            const price = Math.max(0, Number(tPrice.value || 0));
+            const member = {
+              id: uid('m'), name,
+              phone: sheet.querySelector('#mPhone').value.trim(),
+              memo: sheet.querySelector('#mMemo').value.trim(),
+              ticket: {
+                type,
+                name: tName.value.trim() || '수강권',
+                total,
+                remaining: total,
+                price,
+                earlyDiscount: earlyOn,
+                startDate,
+                endDate: calcEndDate(startDate, days)
+              },
+              holding: { active: false, start: '', end: '', usedDays: 0, reason: '' }
+            };
+            lsSetJson(`yo_member_${member.id}`, member);
+            closeModal();
+            toast(`${member.name}님을 등록했어요.`);
+            render();
+          };
+        });
+      }
+
+      function openMemberDetail(memberId) {
+        const m = getMembers().find(x => x.id === memberId);
+        if (!m) return;
+        const st = getMemberStatus(m);
+        const t = m.ticket || {};
+        const isPass = t.type === 'pass';
+        const pct = isPass && t.total > 0 ? Math.max(0, Math.min(100, Math.round((t.remaining / t.total) * 100))) : 100;
+        const canT = can('ticketManage'), canE = can('memberEdit'), canD = can('memberDelete');
+
+        openModal(`
+          <div class="sheet-head">
+            <div><h2 class="sheet-title">${esc(m.name)}</h2><div class="card-sub">${esc(m.phone || '연락처 미등록')}</div></div>
+            <button class="icon-btn" type="button" data-close>${icon('x')}</button>
+          </div>
+          <div class="note-box" style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="color:var(--text);font-size:15px;">${esc(t.name)}</strong>
+              <span class="badge ${st.badge}">${st.label}</span>
+            </div>
+            ${isPass ? `
+              <div style="display:flex;justify-content:space-between;"><span>잔여 횟수</span><strong style="color:var(--text);">${t.remaining} / ${t.total}회</strong></div>
+              <div class="progress ${st.key === 'soon' ? 'amber' : 'green'}"><span style="width:${pct}%"></span></div>
+            ` : `<div style="display:flex;justify-content:space-between;"><span>유형</span><strong style="color:var(--text);">기간제 무제한</strong></div>`}
+            <div style="display:flex;justify-content:space-between;"><span>이용 기간</span><span>${esc(t.startDate)} ~ ${esc(t.endDate)}</span></div>
+            ${t.price ? `<div style="display:flex;justify-content:space-between;"><span>수강권 금액</span><strong style="color:var(--text);">${fmtWon(t.price)}${t.earlyDiscount ? ' (선 등록 5% 할인)' : ''}</strong></div>` : ''}
+            ${m.holding?.active ? `<div style="color:var(--amber);font-weight:600;">홀딩중: ${esc(m.holding.start)} ~ ${esc(m.holding.end)} ${m.holding.reason ? `(${esc(m.holding.reason)})` : ''}</div>` : ''}
+          </div>
+          ${m.memo ? `<div class="note-box"><strong style="color:var(--text);">수련 메모</strong><br/>${esc(m.memo)}</div>` : ''}
+          <div class="btn-row">
+            ${can('checkin') ? `<button class="btn btn-primary" id="btnCiM" type="button">오늘 출석</button>` : ''}
+            ${canT ? (m.holding?.active
+              ? `<button class="btn btn-green" id="btnUnhold" type="button">홀딩 해제</button>`
+              : `<button class="btn btn-amber" id="btnHold" type="button">홀딩 신청</button>`) : ''}
+          </div>
+          ${canT ? `<div class="btn-row">${isPass ? `<button class="btn" id="btnAddS" type="button">+1회 추가</button>` : ''}<button class="btn" id="btnExt30" type="button">+30일 연장</button><button class="btn" id="btnRefund" type="button">환불금 계산</button></div>` : ''}
+          ${canE ? `<button class="btn btn-block" id="btnEditInfo" type="button">정보·메모 수정</button>` : ''}
+          ${canD ? `<button class="btn btn-danger btn-block" id="btnDelM" type="button">회원 삭제</button>` : ''}
+        `, sheet => {
+          sheet.querySelector('[data-close]').onclick = closeModal;
+          const ci = sheet.querySelector('#btnCiM');
+          if (ci) ci.onclick = () => { checkInMember(m.id, '정규 수업'); openMemberDetail(m.id); };
+          const hB = sheet.querySelector('#btnHold');
+          if (hB) hB.onclick = () => {
+            openModal(`
+              <div class="sheet-head"><h2 class="sheet-title">${esc(m.name)} · 홀딩 신청</h2><button class="icon-btn" type="button" data-close>${icon('x')}</button></div>
+              <div class="form-grid">
+                <div><label class="field-label" for="hStart">시작일</label><input id="hStart" class="input" type="date" value="${TODAY}" /></div>
+                <div><label class="field-label" for="hDays">홀딩 일수</label><input id="hDays" class="input" type="number" min="1" max="90" value="14" /></div>
+                <div class="form-full">
+                  <div class="note-box" style="display:flex;justify-content:space-between;align-items:center;">
+                    <span>만료일 자동 변경</span>
+                    <strong id="hEndPreview" style="color:var(--text);">${esc(m.ticket.endDate || '-')} → ${m.ticket.endDate ? addDays(m.ticket.endDate, 14) : '-'}</strong>
+                  </div>
+                </div>
+                <div class="form-full"><label class="field-label" for="hReason">사유</label><input id="hReason" class="input" placeholder="출장, 부상 등" /></div>
+              </div>
+              <button class="btn btn-amber btn-block" id="applyHold" type="button">홀딩 적용 (만료일 자동 연장)</button>
+            `, s2 => {
+              s2.querySelector('[data-close]').onclick = () => openMemberDetail(m.id);
+              const hDaysEl = s2.querySelector('#hDays');
+              const hEndPreview = s2.querySelector('#hEndPreview');
+              hDaysEl.oninput = () => {
+                const d = Math.max(1, Number(hDaysEl.value || 1));
+                hEndPreview.textContent = m.ticket.endDate ? `${m.ticket.endDate} → ${addDays(m.ticket.endDate, d)} (+${d}일)` : '-';
+              };
+              s2.querySelector('#applyHold').onclick = () => {
+                const start = s2.querySelector('#hStart').value || TODAY;
+                const days = Math.max(1, Number(s2.querySelector('#hDays').value || 14));
+                m.holding = { active: true, start, end: addDays(start, days), usedDays: Number(m.holding?.usedDays || 0), reason: s2.querySelector('#hReason').value.trim() };
+                if (m.ticket.endDate) m.ticket.endDate = addDays(m.ticket.endDate, days);
+                lsSetJson(`yo_member_${m.id}`, m);
+                toast(`${days}일 홀딩 적용 완료!`);
+                render(); openMemberDetail(m.id);
+              };
+            });
+          };
+          const uB = sheet.querySelector('#btnUnhold');
+          if (uB) uB.onclick = () => {
+            const actual = Math.max(1, diffDays(m.holding.start, TODAY));
+            const planned = Math.max(1, diffDays(m.holding.start, m.holding.end));
+            if (planned - actual > 0 && m.ticket.endDate) m.ticket.endDate = addDays(m.ticket.endDate, -(planned - actual));
+            m.holding = { active: false, start: '', end: '', usedDays: Number(m.holding.usedDays || 0) + actual, reason: '' };
+            lsSetJson(`yo_member_${m.id}`, m);
+            toast(`홀딩 해제 완료 (실 사용 ${actual}일)`);
+            render(); openMemberDetail(m.id);
+          };
+          const aS = sheet.querySelector('#btnAddS');
+          if (aS) aS.onclick = () => {
+            m.ticket.remaining = Number(m.ticket.remaining || 0) + 1;
+            if (m.ticket.remaining > Number(m.ticket.total || 0)) m.ticket.total = m.ticket.remaining;
+            lsSetJson(`yo_member_${m.id}`, m);
+            toast('잔여 횟수 1회 추가했어요.'); render(); openMemberDetail(m.id);
+          };
+          const e30 = sheet.querySelector('#btnExt30');
+          if (e30) e30.onclick = () => {
+            const base = m.ticket.endDate && m.ticket.endDate > TODAY ? m.ticket.endDate : TODAY;
+            m.ticket.endDate = addDays(base, 30);
+            lsSetJson(`yo_member_${m.id}`, m);
+            toast('기간 30일 연장했어요.'); render(); openMemberDetail(m.id);
+          };
+          const rf = sheet.querySelector('#btnRefund');
+          if (rf) rf.onclick = () => openRefundModal(m);
+          const ed = sheet.querySelector('#btnEditInfo');
+          if (ed) ed.onclick = () => {
+            openModal(`
+              <div class="sheet-head"><h2 class="sheet-title">회원 정보 수정</h2><button class="icon-btn" type="button" data-close>${icon('x')}</button></div>
+              <div><label class="field-label" for="eName">이름</label><input id="eName" class="input" value="${esc(m.name)}" /></div>
+              <div><label class="field-label" for="ePhone">연락처</label><input id="ePhone" class="input" value="${esc(m.phone)}" /></div>
+              <div><label class="field-label" for="eMemo">메모</label><textarea id="eMemo" class="textarea">${esc(m.memo)}</textarea></div>
+              <button class="btn btn-primary btn-block" id="saveEd" type="button">저장</button>
+            `, s2 => {
+              s2.querySelector('[data-close]').onclick = () => openMemberDetail(m.id);
+              s2.querySelector('#saveEd').onclick = () => {
+                m.name = s2.querySelector('#eName').value.trim() || m.name;
+                m.phone = s2.querySelector('#ePhone').value.trim();
+                m.memo = s2.querySelector('#eMemo').value.trim();
+                lsSetJson(`yo_member_${m.id}`, m);
+                toast('저장했어요.'); render(); openMemberDetail(m.id);
+              };
+            });
+          };
+          const dl = sheet.querySelector('#btnDelM');
+          if (dl) dl.onclick = () => {
+            openConfirmModal(`${m.name}님을 삭제할까요?`, '삭제한 회원 정보는 복구하기 어렵습니다.', () => {
+              lsSetJson(`yo_member_${m.id}`, TOMBSTONE);
+              closeModal(); toast('삭제했어요.'); render();
+            });
+          };
+        });
+      }
+
+      function openConfirmModal(title, desc, onYes) {
+        openModal(`
+          <div class="sheet-head"><h2 class="sheet-title">${esc(title)}</h2><button class="icon-btn" type="button" data-close>${icon('x')}</button></div>
+          <div class="card-sub">${esc(desc)}</div>
+          <div class="btn-row"><button class="btn" type="button" data-close>취소</button><button class="btn btn-danger" id="cYes" type="button">확인</button></div>
+        `, sheet => {
+          sheet.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
+          sheet.querySelector('#cYes').onclick = onYes;
+        });
+      }
+
+      function openNoticesModal() {
+        const notices = getNotices();
+        const canWrite = can('memberEdit');
+        openModal(`
+          <div class="sheet-head"><h2 class="sheet-title">요가온 공지사항</h2><button class="icon-btn" type="button" data-close>${icon('x')}</button></div>
+          ${canWrite ? `<button class="btn btn-primary btn-block" id="newNBtn" type="button">${icon('plus', 'glyph glyph-sm')}새 공지 작성</button>` : ''}
+          <div class="list">
+            ${notices.map(n => `
+              <div class="note-box" style="display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="badge ${n.tag === '휴강·대강' ? 'red' : 'green'}">${esc(n.tag || '전체')}</span>
+                  <span class="card-sub">${esc(n.date || '')}</span>
+                </div>
+                <strong style="color:var(--text);font-size:15px;">${esc(n.title)}</strong>
+                <div style="white-space:pre-wrap;">${esc(n.body)}</div>
+                ${canWrite ? `<div class="btn-row"><button class="btn btn-sm btn-danger" data-del-n="${esc(n.id)}" type="button">삭제</button></div>` : ''}
+              </div>
+            `).join('')}
+          </div>
+        `, sheet => {
+          sheet.querySelector('[data-close]').onclick = closeModal;
+          const nb = sheet.querySelector('#newNBtn');
+          if (nb) nb.onclick = () => {
+            openModal(`
+              <div class="sheet-head"><h2 class="sheet-title">새 공지 작성</h2><button class="icon-btn" type="button" data-close>${icon('x')}</button></div>
+              <div><label class="field-label" for="ntTag">분류</label><div class="select-wrap"><select id="ntTag" class="select"><option>전체 공지</option><option>휴강·대강</option><option>이벤트</option></select></div></div>
+              <div><label class="field-label" for="ntTitle">제목</label><input id="ntTitle" class="input" placeholder="공지 제목" /></div>
+              <div><label class="field-label" for="ntBody">내용</label><textarea id="ntBody" class="textarea" style="min-height:110px;" placeholder="내용 입력"></textarea></div>
+              <button class="btn btn-primary btn-block" id="saveNBtn" type="button">등록</button>
+            `, s2 => {
+              s2.querySelector('[data-close]').onclick = openNoticesModal;
+              s2.querySelector('#saveNBtn').onclick = () => {
+                const title = s2.querySelector('#ntTitle').value.trim();
+                if (!title) { toast('제목을 입력해 주세요.'); return; }
+                const item = { id: uid('n'), tag: s2.querySelector('#ntTag').value, pinned: true, date: TODAY, author: getCurrentInstructor().name, title, body: s2.querySelector('#ntBody').value.trim() };
+                lsSetJson(`yo_notice_${item.id}`, item);
+                toast('공지를 올렸어요.'); render(); openNoticesModal();
+              };
+            });
+          };
+          sheet.querySelectorAll('[data-del-n]').forEach(b => {
+            b.onclick = () => { lsSetJson(`yo_notice_${b.dataset.delN}`, TOMBSTONE); toast('삭제했어요.'); render(); openNoticesModal(); };
+          });
+        });
+      }
+
+      function openSmsModal() {
+        const studio = getStudio();
+        const targets = getExpiringTargets();
+        openModal(`
+          <div class="sheet-head">
+            <div><h2 class="sheet-title">만료 전 안내 문자 관리</h2><div class="card-sub">D-${studio.smsDaysBefore ?? 7} 또는 잔여 ${studio.smsMinSessions ?? 2}회 이하</div></div>
+            <button class="icon-btn" type="button" data-close>${icon('x')}</button>
+          </div>
+          <div class="note-box">문구를 <strong>길게 눌러 복사</strong>해 보내거나, 피클에게 매일 아침 알림을 부탁하실 수 있어요.</div>
+          <a class="btn btn-primary btn-block" href="prompt:${encodeURIComponent('요가온 회원 관리 미니앱에서 매일 아침 9시에 만료 임박 회원을 확인해서 문자 문구와 함께 알려주는 알림을 설정해 줘.')}">${icon('bell', 'glyph glyph-sm')}매일 아침 만료 알림 부탁하기</a>
+          <div class="list">
+            ${targets.length ? targets.map(t => `
+              <div class="note-box" style="display:flex;flex-direction:column;gap:8px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <strong style="color:var(--text);">${esc(t.name)} ${t.sent ? '· 발송완료' : ''}</strong>
+                  <span class="card-sub">${esc(t.remainingText)} · ~${fmtShortDate(t.endDate)}</span>
+                </div>
+                <div style="font-size:12px;color:var(--text);white-space:pre-wrap;user-select:text;-webkit-user-select:text;background:var(--card);border-radius:10px;padding:10px;">${esc(formatSmsMessage(t))}</div>
+                <div class="btn-row">
+                  ${t.phone ? `<a class="btn btn-sm" href="tel:${esc(t.phone.replace(/[^0-9+]/g, ''))}">전화</a>` : ''}
+                  <button class="btn btn-sm ${t.sent ? '' : 'btn-green'}" data-tg-sent="${esc(t.targetId)}" type="button">${t.sent ? '완료 취소' : '발송 완료'}</button>
+                </div>
+              </div>
+            `).join('') : `<div class="empty">만료 예정 회원이 없어요.</div>`}
+          </div>
+        `, sheet => {
+          sheet.querySelector('[data-close]').onclick = closeModal;
+          sheet.querySelectorAll('[data-tg-sent]').forEach(b => {
+            b.onclick = () => {
+              const id = b.dataset.tgSent;
+              const ex = getSmsLogs().find(l => l.targetId === id);
+              if (ex) lsSetJson(ex.id, TOMBSTONE);
+              else lsSetJson(`yo_smslog_${id}`, { id: `yo_smslog_${id}`, targetId: id, date: TODAY });
+              render(); openSmsModal();
+            };
+          });
+        });
+      }
+
+      // ---- Views ----
+      function renderReserve() {
+        const dayObj = DAY_KEYS.find(d => d.key === state.selectedDay) || DAY_KEYS[0];
+        const targetDate = nextDateForDow(dayObj.dow);
+        const classes = DEFAULT_CLASSES.filter(c => c.day === dayObj.key);
+        const resList = getReservations();
+        const topNotice = getNotices()[0];
+        const activeMem = getMembers().find(m => m.id === state.currentMemberId);
+
+        return `
+          <section class="hero">
+            <div class="hero-top">
+              <div>
+                <div class="hero-date">YOGA ON 27.01 · ${dayObj.label}요일 수업</div>
+                <div class="hero-num">${fmtShortDate(targetDate)}<span class="hero-unit">(${dayObj.label})</span></div>
+              </div>
+              <div class="hero-actions">
+                <button class="hero-btn-ghost" id="openPricesHero" type="button">수강권 가격표</button>
+                <button class="hero-btn" id="openNoticesHero" type="button">공지사항</button>
+              </div>
+            </div>
+            <div style="font-size:13px;color:rgb(255 255 255 / .84);line-height:1.45;">
+              ${state.role === 'member'
+                ? (activeMem ? `예약 회원: ${activeMem.name} · 수업을 눌러 바로 예약하세요` : '수업을 누르고 이름을 선택해 개인 예약할 수 있어요')
+                : '수업을 눌러 예약 명단 확인, 대리 예약, 출석 체크를 진행하세요.'}
+            </div>
+          </section>
+
+          ${activeMem ? (() => {
+            const myCanceled = getAllCanceledRecords().filter(rec => (rec.extendedMemberIds || []).includes(activeMem.id));
+            if (!myCanceled.length) return '';
+            return myCanceled.map(rec => `
+              <div class="card" style="padding:14px 16px;gap:4px;border:1px solid var(--red);background:var(--red-soft);">
+                <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+                  <span class="badge red">폐강 알림</span>
+                  <span class="card-sub">${esc(rec.date)}</span>
+                </div>
+                <strong style="font-size:14px;color:var(--text);">예약하신 ${esc(rec.className)}(${esc(rec.time)}) 수업이 폐강되어 수강권이 1일 자동 연장되었습니다.</strong>
+              </div>
+            `).join('');
+          })() : ''}
+
+          ${topNotice ? `
+            <button class="card" id="openNoticeBanner" style="padding:14px 16px;text-align:left;gap:4px;" type="button">
+              <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+                <span class="badge green">${esc(topNotice.tag)}</span>
+                <span class="card-sub">탭해서 보기</span>
+              </div>
+              <strong style="font-size:15px;">${esc(topNotice.title)}</strong>
+            </button>
+          ` : ''}
+
+          <section class="card">
+            <div class="day-strip">
+              ${DAY_KEYS.map(d => `
+                <button class="day-btn ${d.key === dayObj.key ? 'active' : ''}" data-day="${d.key}" type="button">
+                  <span>${d.label}</span>
+                  <small>${fmtShortDate(nextDateForDow(d.dow))}</small>
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="list">
+              ${(() => {
+                const hol = getHolidayName(targetDate);
+                if (hol) {
+                  return `
+                    <div class="note-box" style="text-align:center;padding:24px 16px;">
+                      <strong style="color:var(--red);font-size:15px;">${esc(fmtDateKorean(targetDate))} · ${esc(hol)} 휴강</strong><br/>
+                      <span style="display:block;margin-top:6px;">공휴일은 요가온 자동 휴강일로 수업이 운영되지 않아요.</span>
+                    </div>
+                  `;
+                }
+                return classes.map(c => {
+                const cnt = resList.filter(r => r.date === targetDate && r.classId === c.id).length;
+                const mine = activeMem && resList.some(r => r.date === targetDate && r.classId === c.id && r.memberId === activeMem.id);
+                const canceled = getCanceledRecord(targetDate, c.id);
+                const underMin = !canceled && cnt < MIN_OPEN_COUNT;
+                return `
+                  <button class="class-item" style="width:100%;text-align:left;${canceled ? 'opacity:0.72;' : ''}" data-open-cls="${esc(c.id)}" type="button">
+                    <div class="class-time">${esc(c.time)}<small>${esc(c.dur)}</small></div>
+                    <div class="row-main">
+                      <div class="row-title-line">
+                        <span class="row-name">${esc(c.name)}</span>
+                        <span class="badge ${levelBadge(c.level)}">${esc(c.level)}</span>
+                        ${canceled ? `<span class="badge red">폐강</span>` : (mine ? `<span class="badge blue">내 예약</span>` : (underMin && state.role === 'instructor' ? `<span class="badge amber">1명 이하</span>` : ''))}
+                      </div>
+                      <div class="row-meta">${esc(c.teacher)}${canceled ? ' · 수강권 1일 자동 연장' : (c.note ? ` · ${esc(c.note)}` : '')}</div>
+                    </div>
+                    <div class="row-right">
+                      <span class="badge ${canceled ? 'red' : (cnt >= c.cap ? 'red' : '')}">${canceled ? '폐강' : `${cnt}/${c.cap}명`}</span>
+                      ${icon('chevron-right', 'glyph glyph-sm')}
+                    </div>
+                  </button>
+                `;
+              }).join('');
+              })()}
+              ${dayObj.key === 'WED' ? `
+                <div class="note-box">
+                  <strong style="color:var(--text);">하타 인텐시브 (14:00~15:30 · 매주 수요일)</strong><br/>
+                  별도 등록 전용 앱('요가온 하타 인텐시브')에서 1회권/4회권 신청 및 관리가 진행돼요.
+                </div>
+              ` : ''}
+              ${dayObj.key === 'SAT' ? `
+                <div class="note-box"><strong style="color:var(--text);">지도자 교육</strong> · 토요일 오후 정규 일정</div>
+              ` : ''}
+            </div>
+            <div class="card-sub">레벨은 참고용이며 모든 수업은 레벨 상관 없이 참여 가능합니다. (금요일 하타 집중 예외: 3개월 이상)</div>
+          </section>
+        `;
+      }
+
+      function renderCheckin() {
+        const members = getMembers();
+        const todayAtt = getAttendance().filter(a => a.date === TODAY);
+        const expiring = getExpiringTargets().filter(t => !t.sent).length;
+
+        if (state.role === 'member') {
+          const q = state.memberLookupQuery.trim();
+          const matched = q ? members.filter(m => m.name.includes(q) || (m.phone || '').endsWith(q)) : [];
+          return `
+            <section class="card">
+              <h2 class="card-title">회원 셀프 출석 / 내 수강권 조회</h2>
+              <div class="search-box">${icon('search')}<input class="input" id="selfSearch" value="${esc(state.memberLookupQuery)}" placeholder="이름 또는 전화번호 뒷 4자리" /></div>
+              ${q ? (matched.length ? matched.map(m => {
+                const st = getMemberStatus(m);
+                const done = todayAtt.some(a => a.memberId === m.id);
+                return `
+                  <div class="row-static">
+                    <div class="row-main">
+                      <div class="row-title-line"><span class="dot ${st.key}"></span><span class="row-name">${esc(m.name)}</span><span class="badge ${st.badge}">${st.label}</span></div>
+                      <div class="row-meta">${esc(m.ticket.name)} · ${st.detail} · ~${fmtShortDate(m.ticket.endDate)}</div>
+                    </div>
+                    <button class="btn btn-sm ${done ? 'btn-green' : 'btn-primary'}" data-self-ci="${esc(m.id)}" ${done || st.key === 'holding' || st.key === 'expired' ? 'disabled' : ''}>${done ? '출석됨' : '출석'}</button>
+                  </div>
+                `;
+              }).join('') : `<div class="empty">일치하는 회원이 없어요.</div>`) : `<div class="empty">이름이나 뒷 4자리를 입력해 주세요.</div>`}
+            </section>
+          `;
+        }
+
+        const quickList = members.filter(m => ['active', 'soon'].includes(getMemberStatus(m).key));
+        return `
+          <div class="grid-2">
+            <section class="card">
+              <div class="card-head">
+                <h2 class="card-title">오늘 빠른 출석 체크</h2>
+                <button class="btn btn-sm ${expiring ? 'btn-amber' : ''}" id="openSmsFromCi" type="button">만료 문자 ${expiring ? `(${expiring})` : ''}</button>
+              </div>
+              <div class="list">
+                ${quickList.map(m => {
+                  const st = getMemberStatus(m);
+                  const done = todayAtt.some(a => a.memberId === m.id);
+                  return `
+                    <div class="row-static">
+                      <button class="row-main" style="text-align:left;padding:0;" data-open-m="${esc(m.id)}" type="button">
+                        <div class="row-title-line"><span class="dot ${st.key}"></span><span class="row-name">${esc(m.name)}</span></div>
+                        <div class="row-meta">${esc(m.ticket.name)} · ${st.detail}</div>
+                      </button>
+                      <button class="btn btn-sm ${done ? 'btn-green' : 'btn-primary'}" data-ci="${esc(m.id)}" type="button">${done ? '출석됨' : '출석'}</button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-head"><h2 class="card-title">오늘 출석 기록</h2><span class="card-sub">${todayAtt.length}명</span></div>
+              <div class="list">
+                ${todayAtt.length ? todayAtt.map(a => `
+                  <div class="row-static">
+                    <div class="row-main"><div class="row-name">${esc(a.memberName)}</div><div class="row-meta">${esc(a.className)} · ${esc(a.time)}</div></div>
+                    ${can('checkin') ? `<button class="btn btn-sm" data-undo-att="${esc(a.id)}" type="button">취소</button>` : ''}
+                  </div>
+                `).join('') : `<div class="empty">아직 오늘 출석 기록이 없어요.</div>`}
+              </div>
+            </section>
+          </div>
+        `;
+      }
+
+      function renderMembers() {
+        const all = getMembers();
+        const q = state.memberQuery.trim().toLowerCase();
+        const f = state.memberFilter;
+        const filtered = all.filter(m => {
+          const st = getMemberStatus(m);
+          if (['active', 'holding', 'soon', 'expired'].includes(f) && st.key !== f) return false;
+          if (['pass', 'period'].includes(f) && m.ticket.type !== f) return false;
+          if (q && !(m.name.toLowerCase().includes(q) || (m.phone || '').includes(q))) return false;
+          return true;
+        });
+        return `
+          <section class="card">
+            <div class="card-head">
+              <h2 class="card-title">등록 회원 (${all.length})</h2>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+                <button class="btn btn-sm" id="memPriceBtn" type="button">가격표</button>
+                ${can('ticketManage') ? `<button class="btn btn-sm" id="memSmsBtn" type="button">만료 문자</button>` : ''}
+                ${can('memberEdit') ? `<button class="btn btn-primary btn-sm" id="addMemBtn" type="button">${icon('plus', 'glyph glyph-sm')}등록</button>` : ''}
+              </div>
+            </div>
+            <div class="search-box">${icon('search')}<input class="input" id="memSearch" value="${esc(state.memberQuery)}" placeholder="이름 또는 전화번호 검색" /></div>
+            <div class="chips">
+              ${[['all','전체'],['active','이용중'],['holding','홀딩중'],['soon','만료임박'],['expired','만료'],['pass','패스권'],['period','기간제']].map(([k,l]) => `<button class="chip ${f===k?'active':''}" data-mf="${k}" type="button">${l}</button>`).join('')}
+            </div>
+            <div class="list">
+              ${filtered.map(m => {
+                const st = getMemberStatus(m);
+                return `
+                  <button class="row" data-open-m="${esc(m.id)}" type="button">
+                    <div class="row-main">
+                      <div class="row-title-line"><span class="dot ${st.key}"></span><span class="row-name">${esc(m.name)}</span><span class="card-sub">${esc((m.phone||'').slice(-4))}</span></div>
+                      <div class="row-meta">${esc(m.ticket.name)} · ~${fmtShortDate(m.ticket.endDate)}</div>
+                    </div>
+                    <div class="row-right"><span class="badge ${st.badge}">${st.key==='active'||st.key==='soon'?st.detail:st.label}</span>${icon('chevron-right','glyph glyph-sm')}</div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        `;
+      }
+
+      function renderSettings() {
+        const studio = getStudio();
+        const instructors = getInstructors();
+        const curIns = getCurrentInstructor();
+        const isOwner = state.role === 'instructor' && curIns.role === '원장';
+        const permLabels = [['checkin','출석'],['memberEdit','회원등록'],['ticketManage','수강권·홀딩'],['memberDelete','삭제']];
+
+        return `
+          <section class="card">
+            <div class="card-head">
+              <h2 class="card-title">접속 모드 & 강사 선택</h2>
+              <span class="badge ${state.role==='instructor'?'green':'blue'}">${state.role==='instructor'?'강사 모드':'회원 모드'}</span>
+            </div>
+            ${state.role === 'instructor' ? `
+              <div class="select-wrap">
+                <select id="insSel" class="select">${instructors.map(i => `<option value="${esc(i.id)}" ${i.id===curIns.id?'selected':''}>${esc(i.name)} (${esc(i.role)})</option>`).join('')}</select>
+              </div>
+            ` : ''}
+            <button class="btn btn-primary btn-block" id="roleBtn2" type="button">${state.role==='instructor'?'회원 모드로 전환':'강사 모드로 전환 (PIN)'}</button>
+          </section>
+
+          <section class="card">
+            <h2 class="card-title">강사 선생님 권한 (샤나 원장 · 연경T · 상은T · 미정T)</h2>
+            ${instructors.map(i => `
+              <div class="note-box" style="display:flex;flex-direction:column;gap:8px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;"><strong style="color:var(--text);">${esc(i.name)}</strong><span class="badge">${esc(i.role)}</span></div>
+                <div class="chips" style="flex-wrap:wrap;overflow:visible;">
+                  ${permLabels.map(([pk,pl]) => `<button class="chip ${i.perms?.[pk]?'active':''}" data-perm="${esc(i.id)}:${pk}" ${!isOwner?'disabled':''} type="button">${pl}</button>`).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </section>
+
+          ${state.role === 'instructor' ? `
+            <section class="card">
+              <h2 class="card-title">스튜디오 & 보안 설정</h2>
+              <div><label class="field-label" for="stName">스튜디오 이름</label><input id="stName" class="input" value="${esc(studio.name)}" /></div>
+              <div><label class="field-label" for="stPin">강사 모드 PIN</label><input id="stPin" class="input" maxlength="4" inputmode="numeric" value="${esc(studio.pin)}" /></div>
+              <div class="row-static" style="min-height:44px;padding:4px 0;">
+                <span style="font-size:14px;font-weight:600;">강사 모드 PIN 잠금</span>
+                <button class="switch ${studio.pinEnabled?'on':''}" id="pinSw" type="button"></button>
+              </div>
+              <button class="btn btn-primary btn-block" id="saveSt" type="button">설정 저장</button>
+              <button class="btn btn-danger btn-block" id="clearSeed" type="button">예시 데이터 모두 비우기</button>
+            </section>
+          ` : ''}
+        `;
+      }
+
+      function render() {
+        document.getElementById('studioTitle').textContent = getStudio().name || '요가온';
+        document.getElementById('roleDot').classList.toggle('member', state.role === 'member');
+        document.getElementById('roleLabel').textContent = state.role === 'member' ? '회원 모드' : `${getCurrentInstructor().name} · ${getCurrentInstructor().role}`;
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
+
+        const main = document.getElementById('mainView');
+        if (state.tab === 'reserve') main.innerHTML = renderReserve();
+        else if (state.tab === 'checkin') main.innerHTML = renderCheckin();
+        else if (state.tab === 'members') main.innerHTML = renderMembers();
+        else main.innerHTML = renderSettings();
+        bindEvents();
+      }
+
+      function bindEvents() {
+        const main = document.getElementById('mainView');
+        main.querySelector('#openNoticesHero')?.addEventListener('click', openNoticesModal);
+        main.querySelector('#openPricesHero')?.addEventListener('click', () => openPriceModal(false));
+        main.querySelector('#openNoticeBanner')?.addEventListener('click', openNoticesModal);
+        main.querySelectorAll('[data-day]').forEach(b => b.onclick = () => {
+          state.selectedDay = b.dataset.day; sessionStorage.setItem('yo_day', state.selectedDay); render();
+        });
+        main.querySelectorAll('[data-open-cls]').forEach(b => b.onclick = () => {
+          const cls = DEFAULT_CLASSES.find(c => c.id === b.dataset.openCls);
+          if (cls) openClassModal(cls);
+        });
+        main.querySelector('#openSmsFromCi')?.addEventListener('click', openSmsModal);
+        main.querySelector('#memPriceBtn')?.addEventListener('click', () => openPriceModal(false));
+        main.querySelector('#memSmsBtn')?.addEventListener('click', openSmsModal);
+        main.querySelector('#addMemBtn')?.addEventListener('click', openAddMemberModal);
+        main.querySelectorAll('[data-open-m]').forEach(b => b.onclick = () => openMemberDetail(b.dataset.openM));
+        main.querySelectorAll('[data-ci]').forEach(b => b.onclick = () => checkInMember(b.dataset.ci, '정규 수업'));
+        main.querySelectorAll('[data-self-ci]').forEach(b => b.onclick = () => checkInMember(b.dataset.selfCi, '셀프 출석'));
+        main.querySelectorAll('[data-undo-att]').forEach(b => b.onclick = () => undoAttendance(b.dataset.undoAtt));
+        main.querySelectorAll('[data-mf]').forEach(b => b.onclick = () => { state.memberFilter = b.dataset.mf; render(); });
+        const selfS = main.querySelector('#selfSearch');
+        if (selfS) selfS.oninput = e => { state.memberLookupQuery = e.target.value; render(); const el = document.getElementById('selfSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
+        const memS = main.querySelector('#memSearch');
+        if (memS) memS.oninput = e => { state.memberQuery = e.target.value; render(); const el = document.getElementById('memSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
+        main.querySelector('#roleBtn2')?.addEventListener('click', switchRolePrompt);
+        main.querySelector('#insSel')?.addEventListener('change', e => { state.activeInstructorId = e.target.value; sessionStorage.setItem('yo_ins', e.target.value); render(); });
+        main.querySelectorAll('[data-perm]').forEach(b => b.onclick = () => {
+          const [id, pk] = b.dataset.perm.split(':');
+          const ins = getInstructors().find(x => x.id === id);
+          if (!ins) return;
+          ins.perms = { ...(ins.perms || {}), [pk]: !ins.perms?.[pk] };
+          lsSetJson(`yo_ins_${ins.id}`, ins); toast('권한을 변경했어요.'); render();
+        });
+        main.querySelector('#pinSw')?.addEventListener('click', () => {
+          const st = getStudio(); st.pinEnabled = !st.pinEnabled; lsSetJson('yo_meta_studio', st); render();
+        });
+        main.querySelector('#saveSt')?.addEventListener('click', () => {
+          const st = getStudio();
+          st.name = main.querySelector('#stName').value.trim() || DEFAULT_STUDIO.name;
+          const p = main.querySelector('#stPin').value.trim(); if (p.length === 4) st.pin = p;
+          lsSetJson('yo_meta_studio', st); toast('설정을 저장했어요.'); render();
+        });
+        main.querySelector('#clearSeed')?.addEventListener('click', () => {
+          openConfirmModal('예시 데이터를 비울까요?', '예시 회원과 예약 기록이 모두 사라집니다.', () => {
+            localStorage.setItem('yogaon_seed_cleared', 'true'); closeModal(); toast('비웠어요.'); render();
+          });
+        });
+      }
+
+      document.getElementById('roleToggleBtn').onclick = switchRolePrompt;
+      document.querySelectorAll('.nav-btn').forEach(b => b.onclick = () => {
+        state.tab = b.dataset.tab; sessionStorage.setItem('yo_tab', state.tab); render();
+      });
+      render();
+      const splash = document.getElementById('splashScreen');
+      if (splash) {
+        if (sessionStorage.getItem('yo_splash_done')) {
+          splash.remove();
+        } else {
+          sessionStorage.setItem('yo_splash_done', '1');
+          setTimeout(() => {
+            splash.classList.add('hide');
+            setTimeout(() => splash.remove(), 320);
+          }, 520);
+        }
+      }
+    })();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+    (() => {
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      if (isStandalone || sessionStorage.getItem('yo_pwa_tip_closed')) return;
+      let deferredPrompt = null;
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+      const bar = document.createElement('div');
+      bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:45;background:#111214;color:#fff;border-radius:14px;padding:12px 14px;display:none;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.22);font-size:13px;line-height:1.35;';
+      bar.innerHTML = '<img src="icons/icon-192.png" alt="" style="width:32px;height:32px;border-radius:8px;flex:0 0 auto;background:#fff;" />' +
+        '<div style="flex:1;min-width:0;"><strong style="display:block;font-size:13px;">요가온 앱으로 설치</strong><span id="pwaTipText" style="opacity:.85;font-size:12px;"></span></div>' +
+        '<button id="pwaInstallBtn" type="button" style="background:#fff;color:#111214;font-weight:700;border-radius:999px;padding:8px 12px;font-size:12px;flex:0 0 auto;display:none;">설치</button>' +
+        '<button id="pwaCloseBtn" type="button" aria-label="닫기" style="color:#fff;opacity:.7;padding:4px 6px;font-size:18px;line-height:1;flex:0 0 auto;">&times;</button>';
+      document.body.appendChild(bar);
+      const textEl = bar.querySelector('#pwaTipText');
+      const installBtn = bar.querySelector('#pwaInstallBtn');
+      bar.querySelector('#pwaCloseBtn').onclick = () => {
+        sessionStorage.setItem('yo_pwa_tip_closed', '1');
+        bar.remove();
+      };
+      if (isIOS) {
+        textEl.textContent = '하단 공유 버튼 → 홈 화면에 추가';
+        bar.style.display = 'flex';
+      }
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        textEl.textContent = '바탕화면에 요가온 아이콘을 추가해요';
+        installBtn.style.display = 'inline-flex';
+        bar.style.display = 'flex';
+      });
+      installBtn.onclick = async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice.catch(() => {});
+        deferredPrompt = null;
+        bar.remove();
+      };
+    })();
+  </script>
+</body>
+</html>
