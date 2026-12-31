@@ -372,6 +372,18 @@
       border-radius: 999px; font-size: 13px; font-weight: 600;
       display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto;
     }
+    .db-bar {
+      max-width: 960px; width: 100%; margin: -4px auto 4px; padding: 0 16px;
+      display: flex; align-items: center; gap: 6px;
+      font-size: 11.5px; font-weight: 600; color: var(--quiet); line-height: 1.3;
+      cursor: pointer;
+    }
+    .db-bar[hidden] { display: none; }
+    .db-bar .db-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: 0 0 auto; }
+    .db-bar.ok .db-dot { background: var(--green); }
+    .db-bar.warn .db-dot { background: var(--amber); }
+    .db-bar.err .db-dot { background: var(--red); }
+    @media (min-width: 780px) { .db-bar { padding: 0 24px; } }
   </style>
 </head>
 <body>
@@ -393,6 +405,11 @@
         <span id="roleLabel">샤나 · 원장</span>
       </button>
     </header>
+
+    <div class="db-bar" id="dbBar" hidden role="status" aria-live="polite" title="탭해서 연결 상태 보기">
+      <span class="db-dot"></span>
+      <span id="dbBarText"></span>
+    </div>
 
     <nav class="nav" aria-label="메인 메뉴">
       <button class="nav-btn active" data-tab="reserve" type="button">
@@ -421,6 +438,7 @@
   </div>
   <div class="toast" id="toast"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     (() => {
       const TODAY = (() => {
@@ -607,8 +625,10 @@
           return JSON.parse(raw);
         } catch { return null; }
       }
+      let lsWriteHook = null;
       function lsSetJson(key, val) {
         try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+        if (lsWriteHook) { try { lsWriteHook(key, val); } catch {} }
       }
       function isSeedHidden() { return localStorage.getItem('yogaon_seed_cleared') === 'true'; }
       function loadStudio() {
@@ -656,6 +676,587 @@
         return list.find(i => i.id === state.activeInstructorId) || list[0];
       };
       const can = perm => state.role === 'instructor' && Boolean(getCurrentInstructor()?.perms?.[perm]);
+
+      // ======================================================================
+      // Supabase 실시간 동기화 (publishable key 전용 — secret · service-role 키 절대 금지)
+      //  · 앱 시작 시 6개 테이블을 읽어 localStorage(yo_*) 구조에 반영
+      //  · 회원/예약/폐강/공지/강사/설정 변경은 lsSetJson 훅으로 upsert·delete
+      //  · 테이블 미생성(PGRST205) 또는 오프라인이어도 로컬 모드로 안전 동작
+      // ======================================================================
+      const SUPABASE_URL = 'https://rngbmmyxybpeymihainc.supabase.co';
+      const SUPABASE_KEY = 'sb_publishable_V7RvDIbYcLncRuHphv7-Kw_8Feehwig';
+      const SB_TABLES = ['studio_settings', 'instructors', 'members', 'reservations', 'canceled_classes', 'notices'];
+      const SB_SYNC_PREFIXES = ['yo_member_', 'yo_ins_', 'yo_res_', 'yo_cancel_', 'yo_notice_'];
+      const SB_RES_PREFIX = 'yo_res_';
+      const SB_DEFAULT_CAPACITY = 18;
+      const SB_MIN_OPEN_COUNT = 2;
+
+      let sbClient = null;
+      let sbReady = false;        // 테이블 확인 완료 → 쓰기 동기화 활성
+      let sbApplying = false;     // DB 스냅샷을 로컬에 쓰는 중 (에코 방지)
+      let sbWriteChain = Promise.resolve();
+      let sbLastWriteFailed = false;
+      let sbErrorToastShown = false;
+      let sbStatus = {
+        state: 'connecting',      // connecting | connected | empty | error | offline
+        members: 0,
+        detail: '',
+        lastSync: '',
+        syncError: false,
+      };
+
+      function sbNowIso() { return new Date().toISOString(); }
+      function sbClockLabel(iso) {
+        if (!iso) return '-';
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return '-';
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      }
+      function sbLocalDate(iso) {
+        const d = iso ? new Date(iso) : null;
+        if (!d || isNaN(d.getTime())) return TODAY;
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      function sbIsMissingTableError(err) {
+        if (!err) return false;
+        const code = String(err.code || '');
+        const msg = String(err.message || err.msg || err);
+        return code === 'PGRST205' || code === 'PGRST204' || code === '42P01' || code === '404' || err.status === 404
+          || /Could not find the table|Could not find the '.*' column|relation .* does not exist/i.test(msg);
+      }
+      function sbIsNetworkError(err) {
+        if (!err) return false;
+        const msg = String(err.message || err || '');
+        return err.status === 0 || /Failed to fetch|NetworkError|Load failed|fetch failed|timeout|aborted/i.test(msg);
+      }
+
+      // ---- DB row → 앱 localStorage 객체 ----
+      function dbMemberToLocal(row) {
+        const h = row.holding && typeof row.holding === 'object' ? row.holding : {};
+        return {
+          id: String(row.id),
+          name: row.name || '',
+          phone: row.phone || '',
+          memo: row.memo || '',
+          ticket: {
+            type: row.ticket_type === 'pass' ? 'pass' : 'period',
+            name: row.ticket_name || '수강권',
+            total: Number(row.total_count || 0),
+            remaining: Number(row.remain_count || 0),
+            price: Number(row.price || 0),
+            startDate: row.start_date || TODAY,
+            endDate: row.end_date || TODAY,
+          },
+          holding: {
+            active: !!h.active,
+            start: h.start || '',
+            end: h.end || '',
+            usedDays: Number(h.usedDays || 0),
+            reason: h.reason || '',
+          },
+        };
+      }
+      function localMemberToDb(m) {
+        const t = m.ticket || {};
+        const h = m.holding || {};
+        const stKey = getMemberStatus(m).key;
+        const isPass = t.type === 'pass';
+        return {
+          id: String(m.id),
+          name: m.name || '이름없음',
+          phone: m.phone || null,
+          ticket_type: isPass ? 'pass' : 'period',
+          ticket_name: t.name || '수강권',
+          price: Math.max(0, Math.round(Number(t.price || 0))),
+          total_count: isPass ? Math.max(0, Math.round(Number(t.total || 0))) : null,
+          remain_count: isPass ? Math.max(0, Math.round(Number(t.remaining || 0))) : null,
+          start_date: t.startDate || TODAY,
+          end_date: t.endDate || t.startDate || TODAY,
+          status: h.active ? 'hold' : (stKey === 'expired' ? 'expired' : 'active'),
+          holding: {
+            active: !!h.active,
+            start: h.start || '',
+            end: h.end || '',
+            usedDays: Number(h.usedDays || 0),
+            reason: h.reason || '',
+          },
+          memo: m.memo || null,
+          updated_at: sbNowIso(),
+        };
+      }
+      function dbInstructorToLocal(row) {
+        const p = row.perms && typeof row.perms === 'object' ? row.perms : {};
+        const isOwner = row.role === '원장';
+        return {
+          id: String(row.id),
+          name: row.name || '',
+          role: row.role || '강사',
+          phone: '',
+          perms: {
+            checkin: p.attendance === true || (isOwner && p.attendance !== false),
+            memberEdit: p.members === true,
+            ticketManage: p.tickets === true || p.holding === true,
+            memberDelete: p.delete !== undefined ? !!p.delete : (isOwner && p.tickets === true),
+          },
+        };
+      }
+      function localInstructorToDb(i) {
+        const p = i.perms || {};
+        return {
+          id: String(i.id),
+          name: i.name || '',
+          role: i.role || '강사',
+          perms: {
+            members: !!p.memberEdit,
+            tickets: !!p.ticketManage,
+            holding: !!p.ticketManage,
+            notices: i.role === '원장' ? !!p.memberEdit : false,
+            attendance: !!p.checkin,
+            delete: !!p.memberDelete,
+          },
+        };
+      }
+      function dbReservationToLocal(row, memberName) {
+        const rawId = String(row.id || '');
+        const id = rawId.startsWith(SB_RES_PREFIX) ? rawId : `${SB_RES_PREFIX}${rawId}`;
+        const created = row.created_at ? new Date(row.created_at) : null;
+        const time = created && !isNaN(created.getTime())
+          ? `${String(created.getHours()).padStart(2, '0')}:${String(created.getMinutes()).padStart(2, '0')}`
+          : '';
+        return {
+          id,
+          date: row.class_date,
+          classId: row.class_id,
+          memberId: row.member_id,
+          memberName: memberName || '',
+          time,
+          status: row.status || 'reserved',
+        };
+      }
+      function localReservationToDb(r) {
+        const rawId = String(r.id || '');
+        const status = ['reserved', 'attended', 'noshow', 'canceled'].includes(r.status) ? r.status : 'reserved';
+        return {
+          id: rawId.startsWith(SB_RES_PREFIX) ? rawId : `${SB_RES_PREFIX}${rawId}`,
+          class_date: r.date,
+          class_id: r.classId,
+          member_id: r.memberId,
+          status,
+        };
+      }
+      function dbCanceledToLocal(row, members) {
+        const cls = DEFAULT_CLASSES.find(c => c.id === row.class_id);
+        const ids = Array.isArray(row.extended_member_ids) ? row.extended_member_ids.map(String) : [];
+        const names = ids.map(id => (members.find(m => m.id === id) || {}).name || '').filter(Boolean);
+        const base = { id: row.class_id, time: row.class_time || (cls ? cls.time : ''), name: row.class_name || (cls ? cls.name : '') };
+        return {
+          date: row.class_date,
+          classId: row.class_id,
+          className: row.class_name || (cls ? cls.name : ''),
+          time: row.class_time || (cls ? cls.time : ''),
+          teacher: cls ? cls.teacher : '',
+          canceledAt: sbLocalDate(row.canceled_at),
+          extendedMemberIds: ids,
+          extendedNames: names,
+          reason: '예약 인원 1명 이하 폐강',
+          noticeText: buildCancelNoticeText(base, row.class_date),
+        };
+      }
+      function localCanceledToDb(rec, dbId) {
+        return {
+          id: dbId || `${rec.date}_${rec.classId}`,
+          class_date: rec.date,
+          class_id: rec.classId,
+          class_name: rec.className || '',
+          class_time: rec.time || '',
+          extended_member_ids: Array.isArray(rec.extendedMemberIds) ? rec.extendedMemberIds : [],
+          canceled_at: sbNowIso(),
+        };
+      }
+      function dbNoticeToLocal(row) {
+        return {
+          id: String(row.id),
+          tag: row.tag || '전체 공지',
+          pinned: !!row.pinned,
+          date: sbLocalDate(row.created_at),
+          author: row.author || '샤나 원장',
+          title: row.title || '',
+          body: row.body || '',
+        };
+      }
+      function localNoticeToDb(n) {
+        return {
+          id: String(n.id),
+          tag: n.tag || '전체 공지',
+          title: n.title || '',
+          body: n.body || '',
+          pinned: !!n.pinned,
+          author: n.author || '샤나 원장',
+          updated_at: sbNowIso(),
+        };
+      }
+
+      // ---- DB 스냅샷 → localStorage 반영 ----
+      function sbClearSyncedLocal() {
+        try {
+          const targets = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && SB_SYNC_PREFIXES.some(pre => k.startsWith(pre))) targets.push(k);
+          }
+          targets.forEach(k => localStorage.removeItem(k));
+        } catch {}
+      }
+      function sbApplySnapshot(data) {
+        sbApplying = true;
+        try {
+          sbClearSyncedLocal();
+          localStorage.setItem('yogaon_seed_cleared', 'true');
+          if (data.studio) {
+            const cur = loadStudio();
+            lsSetJson('yo_meta_studio', {
+              ...cur,
+              name: data.studio.name || cur.name,
+              pinEnabled: data.studio.pin_enabled !== false,
+            });
+          }
+          const localMembers = data.members.map(dbMemberToLocal);
+          localMembers.forEach(m => lsSetJson(`yo_member_${m.id}`, m));
+          const nameMap = {};
+          localMembers.forEach(m => { nameMap[m.id] = m.name; });
+          if (data.instructors.length) {
+            data.instructors.forEach(row => {
+              const ins = dbInstructorToLocal(row);
+              lsSetJson(`yo_ins_${ins.id}`, ins);
+            });
+          } else {
+            SEED_INSTRUCTORS.forEach(ins => lsSetJson(`yo_ins_${ins.id}`, JSON.parse(JSON.stringify(ins))));
+          }
+          data.reservations.forEach(row => {
+            if (row.status === 'canceled') return;
+            const r = dbReservationToLocal(row, nameMap[row.member_id]);
+            lsSetJson(r.id, r);
+          });
+          data.canceled.forEach(row => {
+            const rec = dbCanceledToLocal(row, localMembers);
+            lsSetJson(cancelKey(row.class_date, row.class_id), rec);
+          });
+          data.notices.forEach(row => {
+            const n = dbNoticeToLocal(row);
+            lsSetJson(`yo_notice_${n.id}`, n);
+          });
+        } finally {
+          sbApplying = false;
+        }
+      }
+
+      // ---- 상태 표시 ----
+      function sbStatusTone() {
+        if (sbStatus.state === 'connected') return sbStatus.syncError ? 'warn' : 'ok';
+        if (sbStatus.state === 'error') return 'err';
+        if (sbStatus.state === 'connecting') return '';
+        return 'warn';
+      }
+      function sbStatusLabel() {
+        if (sbStatus.state === 'connected') {
+          return `실시간 DB 연결됨 · 회원 ${sbStatus.members}명${sbStatus.syncError ? ' · 동기화 오류' : ''}`;
+        }
+        if (sbStatus.state === 'empty') return 'DB 연결됨 · 회원 0명 (시드 SQL 필요)';
+        if (sbStatus.state === 'error') return '로컬 데모 모드 · Supabase 테이블 미연결';
+        if (sbStatus.state === 'offline') return '오프라인 · 로컬 저장 모드';
+        return 'DB 연결 확인 중…';
+      }
+      function sbStatusBadgeText() {
+        if (sbStatus.state === 'connected') return sbStatus.syncError ? '동기화 오류' : '연결됨';
+        if (sbStatus.state === 'empty') return '연결됨 · 비어 있음';
+        if (sbStatus.state === 'connecting') return '확인 중';
+        return '로컬 모드';
+      }
+      function sbSetStatus(patch) {
+        sbStatus = { ...sbStatus, ...patch };
+        renderDbStatus();
+      }
+      function renderDbStatus() {
+        const bar = document.getElementById('dbBar');
+        const text = document.getElementById('dbBarText');
+        if (bar && text) {
+          bar.hidden = false;
+          bar.className = `db-bar ${sbStatusTone()}`.trim();
+          text.textContent = sbStatusLabel();
+        }
+        const cText = document.getElementById('dbCardText');
+        if (cText) cText.textContent = sbStatusLabel();
+        const cBadge = document.getElementById('dbCardBadge');
+        if (cBadge) {
+          const tone = sbStatusTone();
+          cBadge.className = `badge ${tone === 'ok' ? 'green' : tone === 'err' ? 'red' : 'amber'}`;
+          cBadge.textContent = sbStatusBadgeText();
+        }
+        const cSync = document.getElementById('dbCardLastSync');
+        if (cSync) cSync.textContent = sbClockLabel(sbStatus.lastSync);
+      }
+      function renderDbCard() {
+        const tone = sbStatusTone();
+        const detailColor = tone === 'err' ? 'var(--red)' : tone === 'ok' ? 'var(--green)' : 'var(--amber)';
+        return `
+          <section class="card">
+            <div class="card-head">
+              <h2 class="card-title">데이터베이스 연결</h2>
+              <span class="badge ${tone === 'ok' ? 'green' : tone === 'err' ? 'red' : 'amber'}" id="dbCardBadge">${sbStatusBadgeText()}</span>
+            </div>
+            <div class="card-sub" id="dbCardText">${esc(sbStatusLabel())}</div>
+            <div class="note-box" style="display:flex;flex-direction:column;gap:4px;">
+              <div style="display:flex;justify-content:space-between;gap:8px;"><span>프로젝트</span><strong style="color:var(--text);font-weight:600;">${esc(SUPABASE_URL.replace(/^https:\/\//, ''))}</strong></div>
+              <div style="display:flex;justify-content:space-between;gap:8px;"><span>마지막 동기화</span><span id="dbCardLastSync">${esc(sbClockLabel(sbStatus.lastSync))}</span></div>
+              ${sbStatus.detail ? `<div style="margin-top:4px;color:${detailColor};font-weight:600;">${esc(sbStatus.detail)}</div>` : ''}
+            </div>
+            <div class="card-sub">publishable key만 사용해요. Supabase Auth 로그인을 붙이기 전까지는 anon 임시 오픈 정책으로 동작합니다.</div>
+            <button class="btn btn-block" id="dbRetryBtn" type="button">연결 상태 다시 확인</button>
+          </section>
+        `;
+      }
+
+      // ---- 로컬 변경 → Supabase 쓰기 ----
+      function sbQueue(table, work) {
+        if (!sbClient) return;
+        sbWriteChain = sbWriteChain.then(async () => {
+          try {
+            const res = await work(sbClient);
+            if (res && res.error) sbHandleWriteError(table, res.error);
+            else {
+              sbLastWriteFailed = false;
+              sbStatus.lastSync = sbNowIso();
+              if (sbStatus.syncError) sbStatus = { ...sbStatus, syncError: false };
+              renderDbStatus();
+            }
+          } catch (e) {
+            sbHandleWriteError(table, e);
+          }
+        });
+      }
+      function sbHandleWriteError(table, err) {
+        sbLastWriteFailed = true;
+        if (sbIsMissingTableError(err)) {
+          sbReady = false;
+          sbSetStatus({
+            state: 'error',
+            syncError: false,
+            detail: `SQL Editor에서 supabase-ALL-IN-ONE.sql을 실행하면 자동으로 연결됩니다. (${table})`,
+          });
+          return;
+        }
+        sbSetStatus({
+          syncError: true,
+          lastSync: sbNowIso(),
+          detail: sbIsNetworkError(err)
+            ? '네트워크 연결이 끊겨 이 기기에만 저장됐어요. 연결되면 다시 시도해 주세요.'
+            : `동기화 오류 (${table}): ${String((err && err.message) || err).slice(0, 120)}`,
+        });
+        if (!sbErrorToastShown) {
+          sbErrorToastShown = true;
+          toast('DB 동기화 실패 — 이 기에는 저장됐어요.');
+        }
+      }
+      function sbHandleLocalWrite(key, val) {
+        if (sbApplying || !sbReady || !sbClient) return;
+        const deleted = val === TOMBSTONE;
+        if (key === 'yo_meta_studio') {
+          if (deleted || !val || typeof val !== 'object') return;
+          const row = {
+            id: 'default',
+            name: val.name || DEFAULT_STUDIO.name,
+            pin_enabled: val.pinEnabled !== false,
+            default_capacity: SB_DEFAULT_CAPACITY,
+            min_open_count: SB_MIN_OPEN_COUNT,
+            updated_at: sbNowIso(),
+          };
+          sbQueue('studio_settings', c => c.from('studio_settings').upsert(row, { onConflict: 'id' }));
+          return;
+        }
+        if (key.startsWith('yo_member_')) {
+          const id = key.slice('yo_member_'.length);
+          if (deleted) { sbQueue('members', c => c.from('members').delete().eq('id', id)); return; }
+          if (!val || typeof val !== 'object') return;
+          const row = localMemberToDb({ ...val, id: String(val.id || id) });
+          sbQueue('members', c => c.from('members').upsert(row, { onConflict: 'id' }));
+          return;
+        }
+        if (key.startsWith('yo_ins_')) {
+          const id = key.slice('yo_ins_'.length);
+          if (deleted) { sbQueue('instructors', c => c.from('instructors').delete().eq('id', id)); return; }
+          if (!val || typeof val !== 'object') return;
+          const row = localInstructorToDb({ ...val, id: String(val.id || id) });
+          sbQueue('instructors', c => c.from('instructors').upsert(row, { onConflict: 'id' }));
+          return;
+        }
+        if (key.startsWith('yo_notice_')) {
+          const id = key.slice('yo_notice_'.length);
+          if (deleted) { sbQueue('notices', c => c.from('notices').delete().eq('id', id)); return; }
+          if (!val || typeof val !== 'object') return;
+          const row = localNoticeToDb({ ...val, id: String(val.id || id) });
+          sbQueue('notices', c => c.from('notices').upsert(row, { onConflict: 'id' }));
+          return;
+        }
+        if (key.startsWith(SB_RES_PREFIX)) {
+          const id = key;
+          if (deleted) { sbQueue('reservations', c => c.from('reservations').delete().eq('id', id)); return; }
+          if (!val || typeof val !== 'object') return;
+          const row = localReservationToDb({ ...val, id: String(val.id || id) });
+          const memRaw = lsGetJson(`yo_member_${row.member_id}`);
+          const mem = memRaw && memRaw !== TOMBSTONE && typeof memRaw === 'object' ? memRaw : null;
+          sbQueue('reservations', async c => {
+            if (mem) { // reservations.member_id FK 보장: 회원 행을 먼저 upsert
+              const mres = await c.from('members').upsert(localMemberToDb({ ...mem, id: String(mem.id || row.member_id) }), { onConflict: 'id' });
+              if (mres && mres.error) return mres;
+            }
+            return c.from('reservations').upsert(row, { onConflict: 'id' });
+          });
+          return;
+        }
+        if (key.startsWith('yo_cancel_')) {
+          const dbId = key.slice('yo_cancel_'.length); // '{class_date}_{class_id}'
+          if (deleted) { sbQueue('canceled_classes', c => c.from('canceled_classes').delete().eq('id', dbId)); return; }
+          if (!val || typeof val !== 'object') return;
+          const row = localCanceledToDb(val, dbId);
+          sbQueue('canceled_classes', c => c.from('canceled_classes').upsert(row, { onConflict: 'id' }));
+          return;
+        }
+        // yo_att_ / yo_smslog_ 등은 이 기기 전용(로컬) 데이터로만 유지
+      }
+      lsWriteHook = sbHandleLocalWrite;
+
+      // ---- 연결 초기화 / 새로 고침 ----
+      async function sbFetchAll() {
+        const results = await Promise.all(SB_TABLES.map(t =>
+          sbClient.from(t).select('*')
+            .then(res => ({ table: t, data: res.data, error: res.error }))
+            .catch(err => ({ table: t, data: null, error: err }))
+        ));
+        return results;
+      }
+      function sbSnapshotFromRows(results) {
+        const map = {};
+        results.forEach(r => { map[r.table] = r.data || []; });
+        return {
+          studio: (map.studio_settings || []).find(r => r.id === 'default') || (map.studio_settings || [])[0] || null,
+          instructors: map.instructors || [],
+          members: map.members || [],
+          reservations: map.reservations || [],
+          canceled: map.canceled_classes || [],
+          notices: map.notices || [],
+        };
+      }
+      async function sbInit(manualRetry = false) {
+        if (!sbClient) {
+          if (typeof window.supabase === 'undefined' || !window.supabase.createClient) {
+            sbSetStatus({
+              state: 'offline',
+              detail: 'Supabase 라이브러리를 불러오지 못했어요. 인터넷 연결 후 다시 확인해 주세요.',
+            });
+            return;
+          }
+          sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          });
+        }
+        if (manualRetry) {
+          sbErrorToastShown = false;
+          sbLastWriteFailed = false;
+          sbSetStatus({ state: 'connecting', detail: '', syncError: false });
+        }
+        if (navigator.onLine === false) {
+          sbReady = false;
+          sbSetStatus({ state: 'offline', detail: '인터넷에 연결되면 자동으로 다시 연결합니다.' });
+          return;
+        }
+        try {
+          const results = await sbFetchAll();
+          const missing = results.find(r => r.error && sbIsMissingTableError(r.error));
+          if (missing) {
+            sbReady = false;
+            sbSetStatus({
+              state: 'error',
+              members: 0,
+              detail: `SQL Editor에서 supabase-ALL-IN-ONE.sql을 실행하면 자동으로 연결됩니다. (${missing.table}: ${missing.error.code || missing.error.message})`,
+            });
+            return;
+          }
+          const failed = results.find(r => r.error);
+          if (failed) {
+            sbReady = false;
+            sbSetStatus({
+              state: 'offline',
+              detail: sbIsNetworkError(failed.error)
+                ? '인터넷 연결이 끊겨 로컬 저장 데이터로 동작 중이에요.'
+                : `DB 연결 실패: ${String(failed.error.message || failed.error).slice(0, 120)}`,
+            });
+            return;
+          }
+          sbReady = true;
+          const snap = sbSnapshotFromRows(results);
+          if (snap.members.length > 0) {
+            try { await sbWriteChain; } catch {}
+            sbApplySnapshot(snap);
+            sbStatus = {
+              ...sbStatus,
+              state: 'connected',
+              members: snap.members.length,
+              detail: '',
+              lastSync: sbNowIso(),
+              syncError: false,
+            };
+            renderDbStatus();
+            render();
+            if (manualRetry) toast(`DB에서 최신 데이터를 불러왔어요. (회원 ${sbStatus.members}명)`);
+          } else {
+            sbSetStatus({
+              state: 'empty',
+              members: 0,
+              detail: 'SQL Editor에서 supabase-ALL-IN-ONE.sql을 실행하면 회원 50명이 채워지고 앱이 자동 연결됩니다. 그전에는 로컬 데모 데이터로 동작합니다.',
+              lastSync: sbNowIso(),
+              syncError: false,
+            });
+          }
+        } catch (e) {
+          sbReady = false;
+          sbSetStatus({
+            state: 'offline',
+            detail: `DB 연결 실패: ${String((e && e.message) || e).slice(0, 120)}`,
+          });
+        }
+      }
+      async function sbRefresh(manual = false) {
+        if (!sbReady || !sbClient) {
+          if (manual) sbInit(true);
+          return;
+        }
+        if (sbLastWriteFailed && !manual) return;
+        // 사용자가 입력 중이거나 모달을 보고 있으면 자동 새로고침을 건너뛴다
+        if (!manual) {
+          const ae = document.activeElement;
+          if (ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName)) return;
+          const bd = document.getElementById('modalBackdrop');
+          if (bd && bd.classList.contains('open')) return;
+        }
+        try { await sbWriteChain; } catch {}
+        try {
+          const results = await sbFetchAll();
+          if (results.some(r => r.error)) return;
+          const snap = sbSnapshotFromRows(results);
+          if (snap.members.length === 0) return;
+          sbApplySnapshot(snap);
+          sbStatus = {
+            ...sbStatus,
+            state: 'connected',
+            members: snap.members.length,
+            lastSync: sbNowIso(),
+            syncError: false,
+          };
+          renderDbStatus();
+          render();
+          if (manual) toast('최신 데이터로 새로고침했어요.');
+        } catch {}
+      }
 
       function getMemberStatus(m) {
         if (m.holding && m.holding.active) return { key: 'holding', label: '홀딩중', badge: 'amber', detail: `~${fmtShortDate(m.holding.end)}` };
@@ -759,6 +1360,9 @@
         const now = new Date();
         const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         lsSetJson(attId, { id: attId, date: dateIso, memberId: m.id, memberName: m.name, className, time });
+        getReservations()
+          .filter(r => r.memberId === memberId && r.date === dateIso && r.status !== 'attended' && r.status !== 'canceled')
+          .forEach(r => { r.status = 'attended'; if (String(r.id).startsWith('yo_res_')) lsSetJson(r.id, r); });
         if (m.ticket.type === 'pass') {
           m.ticket.remaining = Math.max(0, Number(m.ticket.remaining) - 1);
           lsSetJson(`yo_member_${m.id}`, m);
@@ -776,6 +1380,9 @@
           m.ticket.remaining = Math.min(Number(m.ticket.total || 999), Number(m.ticket.remaining) + 1);
           lsSetJson(`yo_member_${m.id}`, m);
         }
+        getReservations()
+          .filter(r => r.memberId === att.memberId && r.date === att.date && r.status === 'attended')
+          .forEach(r => { r.status = 'reserved'; if (String(r.id).startsWith('yo_res_')) lsSetJson(r.id, r); });
         lsSetJson(attId, TOMBSTONE);
         toast(`${att.memberName}님 출석을 취소했어요.`);
         render();
@@ -857,7 +1464,7 @@
       }
       function getCanceledRecord(dateIso, classId) {
         const v = lsGetJson(cancelKey(dateIso, classId), null);
-        return v && !v.deleted ? v : null;
+        return v && typeof v === 'object' && !v.deleted ? v : null;
       }
       function getAllCanceledRecords() {
         const list = [];
@@ -865,7 +1472,7 @@
           const k = localStorage.key(i);
           if (!k || !k.startsWith('yo_cancel_')) continue;
           const v = lsGetJson(k, null);
-          if (v && !v.deleted) list.push(v);
+          if (v && typeof v === 'object' && !v.deleted) list.push(v);
         }
         return list;
       }
@@ -1946,6 +2553,8 @@
         const permLabels = [['checkin','출석'],['memberEdit','회원등록'],['ticketManage','수강권·홀딩'],['memberDelete','삭제']];
 
         return `
+          ${renderDbCard()}
+
           <section class="card">
             <div class="card-head">
               <h2 class="card-title">접속 모드 & 강사 선택</h2>
@@ -1981,7 +2590,7 @@
                 <button class="switch ${studio.pinEnabled?'on':''}" id="pinSw" type="button"></button>
               </div>
               <button class="btn btn-primary btn-block" id="saveSt" type="button">설정 저장</button>
-              <button class="btn btn-danger btn-block" id="clearSeed" type="button">예시 데이터 모두 비우기</button>
+              ${sbStatus.state === 'connected' ? `<div class="card-sub">실제 DB에 연결되어 예시 데이터 비우기 버튼은 숨겨요.</div>` : `<button class="btn btn-danger btn-block" id="clearSeed" type="button">예시 데이터 모두 비우기</button>`}
             </section>
           ` : ''}
         `;
@@ -2026,6 +2635,7 @@
         if (selfS) selfS.oninput = e => { state.memberLookupQuery = e.target.value; render(); const el = document.getElementById('selfSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
         const memS = main.querySelector('#memSearch');
         if (memS) memS.oninput = e => { state.memberQuery = e.target.value; render(); const el = document.getElementById('memSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
+        main.querySelector('#dbRetryBtn')?.addEventListener('click', () => { sbInit(true); });
         main.querySelector('#roleBtn2')?.addEventListener('click', switchRolePrompt);
         main.querySelector('#insSel')?.addEventListener('change', e => { state.activeInstructorId = e.target.value; sessionStorage.setItem('yo_ins', e.target.value); render(); });
         main.querySelectorAll('[data-perm]').forEach(b => b.onclick = () => {
@@ -2052,10 +2662,19 @@
       }
 
       document.getElementById('roleToggleBtn').onclick = switchRolePrompt;
+      document.getElementById('dbBar')?.addEventListener('click', () => {
+        state.tab = 'settings'; sessionStorage.setItem('yo_tab', 'settings'); render();
+      });
       document.querySelectorAll('.nav-btn').forEach(b => b.onclick = () => {
         state.tab = b.dataset.tab; sessionStorage.setItem('yo_tab', state.tab); render();
       });
       render();
+      renderDbStatus();
+      sbInit();
+      window.addEventListener('online', () => { sbInit(false); });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') sbRefresh(false);
+      });
       const splash = document.getElementById('splashScreen');
       if (splash) {
         if (sessionStorage.getItem('yo_splash_done')) {
