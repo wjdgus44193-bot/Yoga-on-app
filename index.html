@@ -221,6 +221,21 @@
     .search-box { position: relative; display: flex; align-items: center; }
     .search-box .glyph { position: absolute; left: 14px; color: var(--quiet); pointer-events: none; }
     .search-box .input { padding-left: 42px; }
+    .pick-list { display: flex; flex-direction: column; gap: 6px; max-height: 268px; overflow-y: auto; -webkit-overflow-scrolling: touch; margin-top: 8px; }
+    .pick-row {
+      display: flex; align-items: center; gap: 8px; min-height: 56px;
+      padding: 6px 8px 6px 10px; border-radius: 12px; background: var(--fill); flex: 0 0 auto;
+    }
+    .pick-row.selected { box-shadow: inset 0 0 0 2px var(--key); }
+    .pick-row.off { opacity: .62; }
+    .pick-main {
+      flex: 1; min-width: 0; min-height: 44px; padding: 4px 2px;
+      display: flex; flex-direction: column; justify-content: center; gap: 3px; text-align: left;
+    }
+    .pick-main:disabled { opacity: 1; cursor: default; }
+    .pick-main:disabled:active { transform: none; }
+    .pick-empty { padding: 18px 8px; text-align: center; color: var(--quiet); font-size: 13px; }
+    .pick-hint { margin-top: 6px; font-size: 12px; color: var(--quiet); }
 
     .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; min-width: 0; scrollbar-width: none; }
     .chips::-webkit-scrollbar { display: none; }
@@ -1592,15 +1607,11 @@
               `
             ) : `
               <div>
-                <label class="field-label" for="insAddRes">강사 대리 예약 추가</label>
-                <div style="display:flex;gap:8px;">
-                  <div class="select-wrap" style="flex:1;">
-                    <select id="insAddRes" class="select">
-                      ${members.map(m => `<option value="${esc(m.id)}">${esc(m.name)} (${getMemberStatus(m).detail})</option>`).join('')}
-                    </select>
-                  </div>
-                  <button class="btn btn-primary" id="btnInsAddRes" type="button">예약</button>
-                </div>
+                <label class="field-label" for="insSearch">강사 대리 예약 추가</label>
+                <div class="search-box">${icon('search')}<input class="input" id="insSearch" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="이름 또는 전화 뒷자리 검색..." aria-label="예약할 회원 검색" /></div>
+                <div class="pick-list" id="insPickList" role="listbox" aria-label="회원 검색 결과"></div>
+                <div class="pick-hint" id="insPickHint"></div>
+                <button class="btn btn-primary btn-block" id="btnInsAddRes" type="button" disabled style="margin-top:8px;">회원을 선택해 주세요</button>
               </div>
               <button class="btn ${underMin ? 'btn-danger' : 'btn-amber'} btn-block" id="btnCancelCls" type="button">
                 폐강 처리 (${resList.length ? `예약 ${resList.length}명 수강권 1일 자동 연장` : '수업 폐강 표시'})
@@ -1647,12 +1658,74 @@
             reserveClass(cls, dateIso, id);
             openClassModal(cls);
           };
-          const bIns = sheet.querySelector('#btnInsAddRes');
-          if (bIns) bIns.onclick = () => {
-            const id = sheet.querySelector('#insAddRes').value;
-            reserveClass(cls, dateIso, id);
-            openClassModal(cls);
-          };
+          const insSearch = sheet.querySelector('#insSearch');
+          if (insSearch) {
+            const pickList = sheet.querySelector('#insPickList');
+            const pickHint = sheet.querySelector('#insPickHint');
+            const pickBtn = sheet.querySelector('#btnInsAddRes');
+            const reservedIds = new Set(resList.map(r => r.memberId));
+            const memState = new Map(members.map(m => [m.id, getMemberStatus(m)]));
+            const bookMember = id => { reserveClass(cls, dateIso, id); openClassModal(cls); };
+            let pickedId = '';
+            const statusTag = m => {
+              if (reservedIds.has(m.id)) return { text: '예약됨', cls: 'blue' };
+              const st = memState.get(m.id);
+              if (st.key === 'holding') return { text: '정지', cls: 'amber' };
+              if (st.key === 'expired') return { text: '만료', cls: 'red' };
+              return null;
+            };
+            const matchMember = (m, q) => {
+              if (!q) return true;
+              const digits = q.replace(/[^0-9]/g, '');
+              const phoneDigits = (m.phone || '').replace(/[^0-9]/g, '');
+              if (m.name.toLowerCase().includes(q)) return true;
+              if (digits && phoneDigits.includes(digits)) return true;
+              return false;
+            };
+            const drawPickList = () => {
+              const q = insSearch.value.trim().toLowerCase();
+              const matched = members.filter(m => matchMember(m, q));
+              const shown = q ? matched.slice(0, 30) : matched.slice(0, 12);
+              if (pickedId && !matched.some(m => m.id === pickedId)) pickedId = '';
+              if (!shown.length) {
+                pickList.innerHTML = `<div class="pick-empty">검색 결과가 없어요. 이름이나 전화번호 뒷자리를 확인해 주세요.</div>`;
+              } else {
+                pickList.innerHTML = shown.map(m => {
+                  const st = memState.get(m.id);
+                  const tag = statusTag(m);
+                  const last4 = (m.phone || '').replace(/[^0-9]/g, '').slice(-4) || '번호없음';
+                  return `
+                    <div class="pick-row ${pickedId === m.id ? 'selected' : ''} ${tag ? 'off' : ''}" data-pick-row="${esc(m.id)}">
+                      <button class="pick-main" type="button" data-pick="${esc(m.id)}" ${tag ? 'disabled' : ''} role="option" aria-selected="${pickedId === m.id}">
+                        <div class="row-title-line"><span class="dot ${st.key}"></span><span class="row-name">${esc(m.name)}</span><span class="card-sub">${esc(last4)}</span></div>
+                        <div class="row-meta">${esc(m.ticket?.name || '수강권 없음')} · ${esc(st.detail)}</div>
+                      </button>
+                      <div class="row-right">
+                        ${tag ? `<span class="badge ${tag.cls}">${tag.text}</span>` : `<button class="btn btn-sm btn-primary" type="button" data-book="${esc(m.id)}">예약</button>`}
+                      </div>
+                    </div>`;
+                }).join('');
+              }
+              pickHint.textContent = q
+                ? `${matched.length}명 찾음`
+                : (members.length > shown.length ? `전체 ${members.length}명 중 이름순 ${shown.length}명 표시 · 검색어를 입력하면 더 좁혀져요.` : '');
+              const picked = matched.find(m => m.id === pickedId);
+              if (picked) { pickBtn.disabled = false; pickBtn.textContent = `${picked.name}님 바로 예약 추가`; }
+              else { pickBtn.disabled = true; pickBtn.textContent = '회원을 선택해 주세요'; }
+            };
+            insSearch.oninput = drawPickList;
+            pickList.onclick = e => {
+              const bookBtn = e.target.closest('[data-book]');
+              if (bookBtn) { bookMember(bookBtn.dataset.book); return; }
+              const pick = e.target.closest('[data-pick]');
+              if (pick && !pick.disabled) {
+                pickedId = pickedId === pick.dataset.pick ? '' : pick.dataset.pick;
+                drawPickList();
+              }
+            };
+            pickBtn.onclick = () => { if (pickedId) bookMember(pickedId); };
+            drawPickList();
+          }
           const bCancelCls = sheet.querySelector('#btnCancelCls');
           if (bCancelCls) bCancelCls.onclick = () => {
             const names = resList.map(r => r.memberName).join(', ');

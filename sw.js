@@ -1,4 +1,4 @@
-const CACHE_NAME = 'yogaon-pwa-v2-supabase';
+const CACHE_NAME = 'yogaon-pwa-v3-search';
 const ASSETS = [
   './',
   './index.html',
